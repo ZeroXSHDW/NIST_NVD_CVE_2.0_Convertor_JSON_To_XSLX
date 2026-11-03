@@ -16,6 +16,8 @@
 ```
 
 # NIST NVD CVE 2.0 Convertor (JSON → XLSX)
+![ZeroXSHDW](https://img.shields.io/badge/ZeroXSHDW-8f45c8?style=for-the-badge)
+![Reviewed](https://img.shields.io/badge/reviewed-by-OpenCode-8e44ad?style=for-the-badge)
 
 **[NIST NVD CVE 2.0 Convertor (JSON → XLSX)](https://ZeroDevLLC.com)** by [ZeroDev LLC](https://ZeroDevLLC.com) · GitHub: [ZeroXSHDW/NIST_NVD_CVE_2.0_Convertor_JSON_To_XSLX](https://github.com/ZeroXSHDW/NIST_NVD_CVE_2.0_Convertor_JSON_To_XSLX)
 
@@ -69,10 +71,16 @@ graph TD
 
 ```bash
 # 1. Install runtime deps
+![ZeroXSHDW](https://img.shields.io/badge/ZeroXSHDW-8f45c8?style=for-the-badge)
+![Reviewed](https://img.shields.io/badge/reviewed-by-OpenCode-8e44ad?style=for-the-badge)
 pip install -r requirements.txt
 
 # 2. Run the full pipeline (download → convert → validate)
+![ZeroXSHDW](https://img.shields.io/badge/ZeroXSHDW-8f45c8?style=for-the-badge)
+![Reviewed](https://img.shields.io/badge/reviewed-by-OpenCode-8e44ad?style=for-the-badge)
 #    Note: run_pipeline.py takes no CLI flags; it runs all three stages in order.
+![ZeroXSHDW](https://img.shields.io/badge/ZeroXSHDW-8f45c8?style=for-the-badge)
+![Reviewed](https://img.shields.io/badge/reviewed-by-OpenCode-8e44ad?style=for-the-badge)
 python run_pipeline.py
 ```
 
