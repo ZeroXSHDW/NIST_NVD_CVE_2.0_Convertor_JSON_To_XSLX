@@ -24,19 +24,23 @@ def clean_text(text):
     return text.replace('\r\n', '\n').replace('\n\r', '\n').replace('\r', '\n')
 
 def extract_entry(cve_entry):
-    cve_id = str(cve_entry.get('id', ''))
+    cve_id = str(cve_entry.get('id') or '')
     description = ''
-    for desc in cve_entry.get('descriptions', []):
-        if desc.get('lang') == 'en':
-            description = clean_text(desc.get('value', ''))
-            break
-    published = str(cve_entry.get('published', ''))
-    last_modified = str(cve_entry.get('lastModified', ''))
+    descriptions = cve_entry.get('descriptions')
+    if isinstance(descriptions, list):
+        for desc in descriptions:
+            if isinstance(desc, dict) and desc.get('lang') == 'en':
+                description = clean_text(desc.get('value', ''))
+                break
+    published = str(cve_entry.get('published') or '')
+    last_modified = str(cve_entry.get('lastModified') or '')
 
     base_score = ''
     severity = ''
     vector = ''
-    metrics = cve_entry.get('metrics', {})
+    metrics = cve_entry.get('metrics')
+    if not isinstance(metrics, dict):
+        metrics = {}
 
     # Ordered list of standards to check
     metric_keys = ['cvssMetricV40', 'cvssMetricV31', 'cvssMetricV30', 'cvssMetricV2']
@@ -44,29 +48,47 @@ def extract_entry(cve_entry):
     found_metric = None
     # First priority: Primary metric
     for key in metric_keys:
-        for m in metrics.get(key, []):
-            if m.get('type') == 'Primary':
+        for m in metrics.get(key) or []:
+            if isinstance(m, dict) and m.get('type') == 'Primary':
                 found_metric = (key, m)
                 break
         if found_metric:
             break
 
     # Second priority: Any metric (Secondary/etc.)
+    # Prefer metrics that have valid cvssData dict; fall back to any dict metric
     if not found_metric:
+        # First pass: look for metrics with valid cvssData
         for key in metric_keys:
-            for m in metrics.get(key, []):
-                found_metric = (key, m)
-                break
+            for m in metrics.get(key) or []:
+                if isinstance(m, dict) and isinstance(m.get('cvssData'), dict):
+                    found_metric = (key, m)
+                    break
             if found_metric:
                 break
+        # Second pass: fall back to any dict metric if no metric has valid cvssData
+        if not found_metric:
+            for key in metric_keys:
+                for m in metrics.get(key) or []:
+                    if isinstance(m, dict):
+                        found_metric = (key, m)
+                        break
+                if found_metric:
+                    break
 
     if found_metric:
         key, m = found_metric
-        cvss_data = m.get('cvssData', {})
-        ds = cvss_data.get('baseScore', '')
-        base_score = ds if ds is not None else ''
-        severity = cvss_data.get('baseSeverity', '') or m.get('baseSeverity', '') or m.get('severity', '') or ''
-        vector = cvss_data.get('vectorString', '') or ''
+        cvss_data = m.get('cvssData')
+        if isinstance(cvss_data, dict):
+            ds = cvss_data.get('baseScore')
+            base_score = ds if ds is not None else ''
+            severity = cvss_data.get('baseSeverity') or m.get('baseSeverity') or m.get('severity') or ''
+            vector = cvss_data.get('vectorString') or ''
+        else:
+            # cvss_data is None or not a dict; fall back to metric-level fields
+            base_score = ''
+            severity = m.get('baseSeverity') or m.get('severity') or ''
+            vector = ''
 
     return {
         'cve_id': cve_id,
@@ -74,8 +96,8 @@ def extract_entry(cve_entry):
         'published': published,
         'lastModified': last_modified,
         'baseScore': base_score,
-        'severity': str(severity),
-        'vectorString': str(vector),
+        'severity': severity if severity is not None else '',
+        'vectorString': vector if vector is not None else '',
     }
 
 def normalize(val):

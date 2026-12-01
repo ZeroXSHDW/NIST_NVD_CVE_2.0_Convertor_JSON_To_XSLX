@@ -18,6 +18,8 @@ from json_to_xlsx import (  # noqa: E402
     extract_entry,
     load_vulnerabilities,
 )
+# Import validate module for its extract_entry function
+from validate_xlsx import extract_entry as validate_extract_entry  # noqa: E402
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_cve.json"
 
@@ -188,3 +190,58 @@ def test_build_workbook_empty_dir_and_empty_feed(tmp_path):
         assert wb2["2024"].cell(4, 1).value == "CVE-2024-42"
     finally:
         wb2.close()
+
+
+def test_validate_extract_entry_none_descriptions():
+    """Test extract_entry from validate_xlsx handles None descriptions."""
+    extracted = validate_extract_entry({"descriptions": None})
+    assert extracted["cve_id"] == ""
+    assert extracted["description"] == ""
+
+
+def test_validate_extract_entry_none_metrics():
+    """Test extract_entry from validate_xlsx handles None metrics."""
+    extracted = validate_extract_entry({"metrics": None})
+    assert extracted["cve_id"] == ""
+    assert extracted["baseScore"] == ""
+
+
+def test_validate_extract_entry_empty_cve():
+    """Test extract_entry from validate_xlsx handles empty dict."""
+    extracted = validate_extract_entry({})
+    assert extracted["cve_id"] == ""
+    assert extracted["description"] == ""
+    assert extracted["baseScore"] == ""
+    assert extracted["severity"] == ""
+
+
+def test_validate_extract_entry_mixed_none_and_valid():
+    """Test extract_entry from validate_xlsx handles mixed None/valid fields."""
+    extracted = validate_extract_entry({
+        "id": None,
+        "descriptions": [{"lang": "en", "value": "ok"}],
+        "metrics": {"cvssMetricV31": [{"type": "Primary", "cvssData": {"baseScore": 7.5, "baseSeverity": "HIGH", "vectorString": "CVSS:3.1/AV:N"}}]},
+        "published": None,
+        "lastModified": None,
+    })
+    assert extracted["cve_id"] == ""
+    assert extracted["description"] == "ok"
+    assert extracted["baseScore"] == "7.5"
+    assert extracted["severity"] == "HIGH"
+    assert extracted["vectorString"] == "CVSS:3.1/AV:N"
+
+
+def test_validate_extract_entry_cvssv2_secondary():
+    """Test extract_entry falls back to secondary CVSS V2 metric."""
+    extracted = validate_extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV31": [{"type": "Secondary", "cvssData": None}],
+            "cvssMetricV2": [{"type": "Secondary", "baseSeverity": "MEDIUM", "cvssData": {"version": "2.0", "vectorString": "AV:N/AC:L/Au:N/C:P/I:P/A:P", "baseScore": 5.0}}]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == "5.0"
+    assert extracted["severity"] == "MEDIUM"
+    assert extracted["vectorString"] == "AV:N/AC:L/Au:N/C:P/I:P/A:P"

@@ -102,8 +102,8 @@ def extract_entry(cve_entry):
         'published': published,
         'lastModified': last_modified,
         'baseScore': base_score,
-        'severity': str(severity),
-        'vectorString': str(vector),
+        'severity': severity if severity is not None else '',
+        'vectorString': vector if vector is not None else '',
     }
 
 
