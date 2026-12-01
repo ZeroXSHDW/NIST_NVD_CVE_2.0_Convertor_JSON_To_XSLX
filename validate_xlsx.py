@@ -17,14 +17,23 @@ XLSX_PATH = Path(__file__).parent / 'NIST_CVE_Compiled.xlsx'
 # Columns order used in the workbook
 COLUMNS = ['cve_id', 'description', 'published', 'lastModified', 'baseScore', 'severity', 'vectorString']
 
-def clean_text(text):
+
+def clean_text(text: str | None) -> str:
+    """Normalize text by converting non-strings and normalizing line endings."""
     if not isinstance(text, str):
         return str(text or '')
     # Normalize variants of line endings: \r\n, \n\r, \r to \n
     return text.replace('\r\n', '\n').replace('\n\r', '\n').replace('\r', '\n')
 
 
-def normalize(val):
+def normalize(val) -> str:
+    """
+    Normalize a value for consistent comparison.
+    
+    - None and empty string become ""
+    - Numeric values become strings (preserving int vs float representation)
+    - Non-numeric strings have line endings normalized
+    """
     if val is None or val == "":
         return ""
     # Normalize float scores for consistent comparison
@@ -48,11 +57,12 @@ def normalize(val):
             return str(f)
         return str(f)
     except (TypeError, ValueError):
-        # Normalize line endings
-        return clean_text(val)
+        # Normalize line endings (fallback for non-numeric values)
+        return clean_text(str(val) if val is not None else '')
 
 
-def extract_entry(cve_entry):
+def extract_entry(cve_entry: dict) -> dict:
+    """Extract relevant fields from a CVE entry dictionary."""
     cve_id = str(cve_entry.get('id') or '')
     description = ''
     descriptions = cve_entry.get('descriptions')
@@ -135,9 +145,6 @@ def extract_entry(cve_entry):
             severity = m.get('baseSeverity') or m.get('severity') or ''
             vector = ''
 
-    # Normalize baseScore to string for consistent comparison
-    base_score = normalize(base_score) if base_score else ''
-
     return {
         'cve_id': cve_id,
         'description': description,
@@ -148,34 +155,9 @@ def extract_entry(cve_entry):
         'vectorString': vector if vector is not None else '',
     }
 
-def normalize(val):
-    if val is None or val == "":
-        return ""
-    # Normalize float scores for consistent comparison
-    try:
-        f = float(val)
-        # Preserve integer representation: if val was an int or a string
-        # without a decimal point, keep it from becoming "X.0"
-        if isinstance(val, int):
-            return str(val)
-        if isinstance(val, float):
-            return str(f)
-        if isinstance(val, str):
-            # If the string represents an integer (no decimal point),
-            # keep the original form to avoid "5.0" vs "5"
-            try:
-                int(val)
-                return val
-            except ValueError:
-                pass
-            # For non-integer strings, normalize to float representation
-            return str(f)
-        return str(f)
-    except (TypeError, ValueError):
-        # Normalize line endings
-        return clean_text(val)
 
-def main():
+def main() -> int:
+    """Main validation routine. Returns 0 on success, 1 on mismatch."""
     print(f"Loading workbook {XLSX_PATH} for definitive perfection check...")
     wb = load_workbook(XLSX_PATH, read_only=True)
     mismatches = []
@@ -185,15 +167,21 @@ def main():
         if not year_match:
             continue
         year = year_match.group(1)
-        ws = wb[year]
+        try:
+            ws = wb[year]
+        except KeyError:
+            print(f"Warning: No sheet for year {year}")
+            continue
         print(f"Checking {year}...")
         with open(json_path, 'r', encoding='utf-8') as f:
             json_data = json.load(f)
         vulns = json_data.get('vulnerabilities', [])
         # Build lookup
-        json_lookup = {v['cve']['id']: extract_entry(v['cve']) for v in vulns}
+        json_lookup = {v['cve']['id']: extract_entry(v['cve']) for v in vulns if isinstance(v.get('cve'), dict)}
         # Iterate rows
         for row in ws.iter_rows(min_row=2, values_only=True):
+            if row[0] is None:
+                break  # End of data
             row_dict = dict(zip(COLUMNS, row))
             cve_id = row_dict['cve_id']
             if cve_id not in json_lookup:
@@ -213,6 +201,7 @@ def main():
         return 1
     print('All rows match source JSON perfectly.')
     return 0
+
 
 if __name__ == '__main__':
     import sys

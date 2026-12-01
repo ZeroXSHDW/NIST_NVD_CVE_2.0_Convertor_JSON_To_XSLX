@@ -448,3 +448,249 @@ def test_validate_extract_entry_tertiary_fallback():
     assert extracted["baseScore"] == ""
     assert extracted["severity"] == "MEDIUM"
     assert extracted["vectorString"] == ""
+
+
+def test_extract_entry_cvssv40_primary_without_vector():
+    """Test extract_entry handles CVSS V4.0 primary without vectorString."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV40": [
+                {"type": "Primary", "cvssData": {
+                    "version": "4.0",
+                    "baseScore": 7.5,
+                    "baseSeverity": "HIGH"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 7.5
+    assert extracted["severity"] == "HIGH"
+    assert extracted["vectorString"] == ""
+
+
+def test_extract_entry_cvssv30_primary():
+    """Test extract_entry finds Primary CVSS V3.0 metric."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV30": [
+                {"type": "Primary", "cvssData": {
+                    "version": "3.0",
+                    "vectorString": "CVSS:3.0/AV:N/AC:L/Au:N/C:P/I:P/A:P",
+                    "baseScore": 5.0,
+                    "baseSeverity": "MEDIUM"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 5.0
+    assert extracted["severity"] == "MEDIUM"
+    assert extracted["vectorString"].startswith("CVSS:3.0/")
+
+
+def test_extract_entry_cvss_fallback_no_primary():
+    """Test extract_entry falls back to secondary metric when no primary exists."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV31": [
+                {"type": "Secondary", "cvssData": {
+                    "baseScore": 6.5,
+                    "baseSeverity": "MEDIUM",
+                    "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:P/I:P/A:P"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    # Should use secondary when no primary exists
+    assert extracted["baseScore"] == 6.5
+    assert extracted["severity"] == "MEDIUM"
+
+
+def test_extract_entry_cvss_null_baseScore():
+    """Test extract_entry handles null baseScore in cvssData."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV31": [
+                {"type": "Primary", "cvssData": {
+                    "baseScore": None,
+                    "baseSeverity": "LOW"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == ""
+    assert extracted["severity"] == "LOW"
+
+
+def test_build_workbook_with_cve_data(tmp_path):
+    """Test build_workbook correctly processes CVE data with full metrics."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-1000",
+                            "published": "2024-01-15T00:00:00.000",
+                            "descriptions": [
+                                {"lang": "en", "value": "Test vulnerability 1"}
+                            ],
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {
+                                            "baseScore": 9.8,
+                                            "baseSeverity": "CRITICAL",
+                                            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "cve_data.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        assert "2024" in wb.sheetnames
+        # Check row 2 has the CVE data
+        ws = wb["2024"]
+        assert ws.cell(2, 1).value == "CVE-2024-1000"
+        assert ws.cell(2, 2).value == "Test vulnerability 1"
+        assert ws.cell(2, 5).value == 9.8  # baseScore
+        assert ws.cell(2, 6).value == "CRITICAL"  # severity
+    finally:
+        wb.close()
+
+
+def test_build_workbook_index_sorting(tmp_path):
+    """Test that INDEX sheet is sorted by CVE ID in reverse order."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    # Add CVEs in a single file with multiple entries
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-0003",
+                            "descriptions": [{"lang": "en", "value": "Third"}],
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-0001",
+                            "descriptions": [{"lang": "en", "value": "First"}],
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-0002",
+                            "descriptions": [{"lang": "en", "value": "Second"}],
+                        }
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "sorted.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        idx_ws = wb["INDEX"]
+        # Check sorting: should be reverse alphabetical by CVE ID
+        assert idx_ws.cell(2, 1).value == "CVE-2024-0003"
+        assert idx_ws.cell(3, 1).value == "CVE-2024-0002"
+        assert idx_ws.cell(4, 1).value == "CVE-2024-0001"
+    finally:
+        wb.close()
+
+
+def test_extract_entry_empty_strings():
+    """Test extract_entry handles empty strings in various fields."""
+    extracted = extract_entry({
+        "id": "",
+        "published": "",
+        "lastModified": "",
+        "descriptions": [{"lang": "en", "value": ""}],
+        "metrics": {
+            "cvssMetricV31": [
+                {"type": "Primary", "cvssData": {
+                    "baseScore": 0,
+                    "baseSeverity": "",
+                    "vectorString": ""
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == ""
+    assert extracted["published"] == ""
+    assert extracted["lastModified"] == ""
+    assert extracted["description"] == ""
+    assert extracted["baseScore"] == 0
+    assert extracted["severity"] == ""
+    assert extracted["vectorString"] == ""
+
+
+def test_normalize_handles_non_numeric_strings():
+    """Test normalize handles non-numeric strings gracefully."""
+    from validate_xlsx import normalize
+    assert normalize("hello world") == "hello world"
+    assert normalize("CVE-2020-1") == "CVE-2020-1"
+    # String with newlines should be normalized
+    assert normalize("line1\r\nline2") == "line1\nline2"
+
+
+def test_load_vulnerabilities_os_error(tmp_path):
+    """Test load_vulnerabilities handles OS errors gracefully."""
+    # Create a file in a non-existent directory path
+    non_existent = tmp_path / "nonexistent" / "nvdcve-2.0-2024.json"
+    result = load_vulnerabilities(non_existent)
+    assert result == []
+
+
+def test_extract_entry_vector_only_cvssv2():
+    """Test extract_entry handles CVSS V2 metric with vectorString only."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV2": [
+                {"type": "Primary", "cvssData": {
+                    "version": "2.0",
+                    "vectorString": "AV:N/AC:L/Au:N/C:P/I:P/A:P",
+                    "baseScore": 5.0,
+                    "baseSeverity": "MEDIUM"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 5.0
+    assert extracted["severity"] == "MEDIUM"
+    assert extracted["vectorString"] == "AV:N/AC:L/Au:N/C:P/I:P/A:P"

@@ -1,13 +1,16 @@
 """
 NVD CVE JSON to XLSX Converter
-------------------------------
+--------------------------------
 Processes a collection of NVD CVE 2.0 JSON files and compiles them into
 a single, highly-structured Excel workbook with annual sheets and a master index.
 """
 
+from __future__ import annotations
+
 import json
 import re
 from pathlib import Path
+
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 
@@ -35,18 +38,22 @@ INDEX_COLUMNS = [
     ('summary', 'Summary (Short Description)'),
 ]
 
-def clean_text(text):
+
+def clean_text(text: str | None) -> str:
+    """Normalize text by converting non-strings and normalizing line endings."""
     if not isinstance(text, str):
         return str(text or '')
     return text.replace('\r\n', '\n').replace('\n\r', '\n').replace('\r', '\n')
 
-def extract_entry(cve_entry):
+
+def extract_entry(cve_entry: dict) -> dict:
+    """Extract relevant fields from a CVE entry dictionary."""
     if not isinstance(cve_entry, dict):
         cve_entry = {}
 
     cve_id = str(cve_entry.get('id') or '')
     description = ''
-    descriptions = cve_entry.get('descriptions') or []
+    descriptions = cve_entry.get('descriptions')
     if isinstance(descriptions, list):
         for desc in descriptions:
             if not isinstance(desc, dict):
@@ -60,7 +67,7 @@ def extract_entry(cve_entry):
     base_score = ''
     severity = ''
     vector = ''
-    metrics = cve_entry.get('metrics') or {}
+    metrics = cve_entry.get('metrics')
     if not isinstance(metrics, dict):
         metrics = {}
 
@@ -91,10 +98,11 @@ def extract_entry(cve_entry):
         cvss_data = m.get('cvssData') or {}
         if not isinstance(cvss_data, dict):
             cvss_data = {}
-        ds = cvss_data.get('baseScore', '')
+        ds = cvss_data.get('baseScore')
+        # Keep baseScore as-is (int/float) so Excel stores it as a number
         base_score = ds if ds is not None else ''
-        severity = cvss_data.get('baseSeverity', '') or m.get('baseSeverity', '') or m.get('severity', '') or ''
-        vector = cvss_data.get('vectorString', '') or ''
+        severity = cvss_data.get('baseSeverity') or m.get('baseSeverity') or m.get('severity') or ''
+        vector = cvss_data.get('vectorString') or ''
 
     return {
         'cve_id': cve_id,
@@ -121,9 +129,9 @@ def load_vulnerabilities(json_path: Path) -> list:
         return []
 
     vulns = data.get('vulnerabilities')
-    if vulns is None:
-        return []
     if not isinstance(vulns, list):
+        if vulns is None:
+            return []
         print(f"Warning: skipping feed with non-list vulnerabilities: {json_path.name}")
         return []
     return vulns
@@ -204,7 +212,7 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
     return output_file
 
 
-def main():
+def main() -> int:
     build_workbook()
     return 0
 

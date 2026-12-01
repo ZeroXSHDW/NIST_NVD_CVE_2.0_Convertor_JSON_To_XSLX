@@ -10,10 +10,14 @@ Features:
 - Robust error handling with a descriptive User-Agent.
 """
 
-import requests
-from bs4 import BeautifulSoup
+from __future__ import annotations
+
 import zipfile
 from pathlib import Path
+from typing import Optional
+
+import requests
+from bs4 import BeautifulSoup
 
 # --- Configuration ---
 BASE_URL = "https://nvd.nist.gov"
@@ -56,11 +60,13 @@ def extract_zip_safely(zip_path: Path, dest_dir: Path) -> bool:
                 return False
             z.extractall(dest_dir)
         return True
-    except (zipfile.BadZipFile, OSError):
+    except zipfile.BadZipFile:
+        return False
+    except OSError:
         return False
 
 
-def download_and_extract_feeds():
+def download_and_extract_feeds() -> bool:
     """
     Downloads and extracts all CVE 2.0 JSON ZIP feeds from the NVD website.
     Always fetches the latest 'modified' and 'recent' files.
@@ -78,7 +84,7 @@ def download_and_extract_feeds():
     try:
         response = requests.get(FEEDS_URL, headers=headers, timeout=30)
         response.raise_for_status()
-    except Exception as e:
+    except requests.RequestException as e:
         print(f"Error fetching the feeds page: {e}")
         return False
 
@@ -96,7 +102,7 @@ def download_and_extract_feeds():
         json_name = zip_name.replace(".zip", "")
         local_json_path = TARGET_DIR / json_name
 
-        # Logic from user: Always re-download "modified" and "recent".
+        # Always re-download "modified" and "recent" feeds for latest updates.
         # Skip yearly files if both ZIP and JSON exist.
         is_dynamic = "modified" in zip_name or "recent" in zip_name
         if not is_dynamic and local_zip_path.exists() and local_json_path.exists():
@@ -119,7 +125,7 @@ def download_and_extract_feeds():
 
             print("Done.")
             success_count += 1
-        except Exception as e:
+        except requests.RequestException as e:
             print(f"Failed! Error: {e}")
 
     print(f"\nSummary: {success_count}/{len(links)} feeds processed successfully.")
