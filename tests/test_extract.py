@@ -855,3 +855,112 @@ def test_normalize_negative_and_special():
     assert normalize(None) == ""
 
 
+def test_build_workbook_summary_truncation_exact_200_chars(tmp_path):
+    """Test that descriptions exactly 200 chars are not truncated with '...'."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    
+    # Create a description exactly 200 characters long
+    desc_200 = "x" * 200
+    desc_201 = "x" * 201
+    
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-0001", "descriptions": [{"lang": "en", "value": desc_200}]}},
+                    {"cve": {"id": "CVE-2024-0002", "descriptions": [{"lang": "en", "value": desc_201}]}},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    
+    out = tmp_path / "trunc.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        idx_ws = wb["INDEX"]
+        # Since sorting is reverse alphabetical by CVE ID:
+        # CVE-2024-0002 comes first in the INDEX (sorted Z-A)
+        # Row 2: CVE-2024-0002 (201 chars → summary should have '...')
+        # Row 3: CVE-2024-0001 (200 chars → summary should NOT have '...')
+        assert idx_ws.cell(2, 1).value == "CVE-2024-0002"
+        assert idx_ws.cell(2, 5).value == desc_200 + "..."  # 201 chars → truncated
+        assert idx_ws.cell(3, 1).value == "CVE-2024-0001"
+        assert idx_ws.cell(3, 5).value == desc_200  # exactly 200 → no truncation
+    finally:
+        wb.close()
+
+
+def test_build_workbook_index_year_column(tmp_path):
+    """Test that INDEX sheet includes the year column correctly."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    
+    (data_dir / "nvdcve-2.0-2023.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2023-0001", "descriptions": [{"lang": "en", "value": "Test"}]}},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    
+    out = tmp_path / "year_test.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        idx_ws = wb["INDEX"]
+        # Year column should be "2023"
+        assert idx_ws.cell(2, 2).value == "2023"
+    finally:
+        wb.close()
+
+
+def test_clean_text_with_only_cr():
+    """Test clean_text handles lone CR characters."""
+    assert clean_text("a\nb\rc") == "a\nb\nc"
+    assert clean_text("\r\r") == "\n\n"
+    assert clean_text("\r\n\r") == "\n"
+
+
+def test_extract_entry_with_empty_metrics_dict():
+    """Test extract_entry handles empty metrics dict."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {}
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["description"] == "test"
+    assert extracted["baseScore"] == ""
+    assert extracted["severity"] == ""
+
+
+def test_extract_entry_with_list_descriptions_non_dict_items(tmp_path):
+    """Test extract_entry skips non-dict items in descriptions list."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": ["string only", {"lang": "en", "value": "valid"}],
+    })
+    assert extracted["description"] == "valid"
+
+
+def test_load_vulnerabilities_empty_file(tmp_path):
+    """Test load_vulnerabilities handles empty file."""
+    empty_file = tmp_path / "nvdcve-2.0-2024.json"
+    empty_file.write_text("", encoding="utf-8")
+    result = load_vulnerabilities(empty_file)
+    assert result == []
+
+
+def test_load_vulnerabilities_non_list_vulnerabilities_key(tmp_path):
+    """Test load_vulnerabilities handles non-list 'vulnerabilities' key."""
+    bad_type = tmp_path / "nvdcve-2.0-2022.json"
+    bad_type.write_text('{"vulnerabilities": {}}', encoding="utf-8")
+    assert load_vulnerabilities(bad_type) == []
+
+

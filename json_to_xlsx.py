@@ -52,7 +52,7 @@ INDEX_COLUMNS: list[tuple[str, str]] = [
 
 
 def clean_text(text: str | None) -> str:
-    """
+    r"""
     Normalize text by converting non-strings and normalizing line endings.
 
     Args:
@@ -252,9 +252,9 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
             for col_idx, (key, _) in enumerate(COLUMNS, start=1):
                 ws.cell(row=row_num, column=col_idx, value=extracted.get(key, ''))
 
-            summary = extracted['description'][:200] + (
-                '...' if len(extracted['description']) > 200 else ''
-            )
+            summary = extracted['description'][:200]
+            if len(extracted['description']) > 200:
+                summary += '...'
             master_index.append({
                 'cve_id': extracted['cve_id'],
                 'year': year,
@@ -264,7 +264,8 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
             })
             row_num += 1
 
-        for col_idx, (key, header) in enumerate(COLUMNS, start=1):
+        # Set column widths for this year's sheet
+        for col_idx, (_, header) in enumerate(COLUMNS, start=1):
             max_width = max(len(header), 15)
             # Account for content length if we have data
             if row_num > 2:
@@ -286,17 +287,18 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
 
     master_index.sort(key=lambda x: x['cve_id'], reverse=True)
 
-    for row_num, entry in enumerate(master_index, start=2):
+    total_rows = len(master_index) + 1  # +1 for header row
+    for row_idx, entry in enumerate(master_index, start=2):
         for col_idx, (key, _) in enumerate(INDEX_COLUMNS, start=1):
-            idx_ws.cell(row=row_num, column=col_idx, value=entry.get(key, ''))
+            idx_ws.cell(row=row_idx, column=col_idx, value=entry.get(key, ''))
 
-    for col_idx, (key, header) in enumerate(INDEX_COLUMNS, start=1):
+    for col_idx, (_, header) in enumerate(INDEX_COLUMNS, start=1):
         max_width = max(len(header), 15)
         # Account for content length
         try:
             content_width = max(
                 len(str(idx_ws.cell(r, col_idx).value or ''))
-                for r in range(2, row_num)
+                for r in range(2, total_rows)
                 if idx_ws.cell(r, col_idx).value and str(idx_ws.cell(r, col_idx).value)
             )
         except ValueError:
