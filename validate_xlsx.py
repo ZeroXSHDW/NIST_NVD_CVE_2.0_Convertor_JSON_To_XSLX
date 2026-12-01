@@ -106,6 +106,22 @@ def normalize(val):
     # Normalize float scores for consistent comparison
     try:
         f = float(val)
+        # Preserve integer representation: if val was an int or a string
+        # without a decimal point, keep it from becoming "X.0"
+        if isinstance(val, int):
+            return str(val)
+        if isinstance(val, float):
+            return str(f)
+        if isinstance(val, str):
+            # If the string represents an integer (no decimal point),
+            # keep the original form to avoid "5.0" vs "5"
+            try:
+                int(val)
+                return val
+            except ValueError:
+                pass
+            # For non-integer strings, normalize to float representation
+            return str(f)
         return str(f)
     except (TypeError, ValueError):
         # Normalize line endings

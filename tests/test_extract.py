@@ -192,6 +192,75 @@ def test_build_workbook_empty_dir_and_empty_feed(tmp_path):
         wb2.close()
 
 
+def test_build_workbook_multiple_years(tmp_path):
+    """Test build_workbook processes multiple yearly files."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    # 2024 data
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-0001", "descriptions": [{"lang": "en", "value": "Vuln 2024"}]}},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # 2023 data
+    (data_dir / "nvdcve-2.0-2023.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2023-0001", "descriptions": [{"lang": "en", "value": "Vuln 2023"}]]},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "multiyear.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        assert "2024" in wb.sheetnames
+        assert "2023" in wb.sheetnames
+        assert "INDEX" in wb.sheetnames
+        # Check INDEX has entries from both years
+        idx_ws = wb["INDEX"]
+        assert idx_ws.cell(2, 1).value == "CVE-2024-0001" or idx_ws.cell(2, 1).value == "CVE-2023-0001"
+        assert idx_ws.cell(3, 1).value == "CVE-2024-0001" or idx_ws.cell(3, 1).value == "CVE-2023-0001"
+    finally:
+        wb.close()
+
+
+def test_build_workbook_skips_invalid_filenames(tmp_path):
+    """Test build_workbook skips files that don't match naming pattern."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    # File without the proper prefix
+    (data_dir / "other-2024.json").write_text(
+        json.dumps({"vulnerabilities": []}),
+        encoding="utf-8",
+    )
+    # File with wrong format
+    (data_dir / "nvdcve-1.0-2024.json").write_text(
+        json.dumps({"vulnerabilities": []}),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "skip.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        # Should only have INDEX sheet or no year sheets matching the pattern
+        assert "INDEX" in wb.sheetnames
+    finally:
+        wb.close()
+
+
 def test_validate_extract_entry_none_descriptions():
     """Test extract_entry from validate_xlsx handles None descriptions."""
     extracted = validate_extract_entry({"descriptions": None})
@@ -245,3 +314,137 @@ def test_validate_extract_entry_cvssv2_secondary():
     assert extracted["baseScore"] == "5.0"
     assert extracted["severity"] == "MEDIUM"
     assert extracted["vectorString"] == "AV:N/AC:L/Au:N/C:P/I:P/A:P"
+
+
+def test_normalize_preserves_integers():
+    """Test normalize preserves integer representation (9 -> '9', not '9.0')."""
+    from validate_xlsx import normalize
+    # Integer should stay as integer string
+    assert normalize(9) == "9"
+    assert normalize(5) == "5"
+    # Float should normalize
+    assert normalize(9.8) == "9.8"
+    assert normalize(5.0) == "5.0"
+    # String integers should be preserved
+    assert normalize("9") == "9"
+    assert normalize("5") == "5"
+    # String floats should normalize
+    assert normalize("9.8") == "9.8"
+    assert normalize("5.0") == "5.0"
+    # None and empty string
+    assert normalize(None) == ""
+    assert normalize("") == ""
+    # Regular text should be cleaned
+    assert normalize("hello") == "hello"
+    assert normalize("a\r\nb") == "a\nb"
+
+
+def test_extract_entry_no_metrics():
+    """Test extract_entry returns empty metric fields when no metrics present."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["description"] == "test"
+    assert extracted["baseScore"] == ""
+    assert extracted["severity"] == ""
+    assert extracted["vectorString"] == ""
+
+
+def test_extract_entry_empty_descriptions_list():
+    """Test extract_entry with empty descriptions list."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [],
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["description"] == ""
+
+
+def test_extract_entry_non_english_descriptions_only():
+    """Test extract_entry when only non-English descriptions exist."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [
+            {"lang": "es", "value": "Spanish description"},
+            {"lang": "fr", "value": "French description"},
+        ],
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["description"] == ""
+
+
+def test_extract_entry_mixed_description_langs():
+    """Test extract_entry picks first English description."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [
+            {"lang": "es", "value": "Spanish"},
+            {"lang": "en", "value": "English primary"},
+            {"lang": "en", "value": "English secondary"},
+        ],
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["description"] == "English primary"
+
+
+def test_extract_entry_cvssv40_primary():
+    """Test extract_entry finds Primary CVSS V4.0 metric."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV40": [
+                {"type": "Primary", "cvssData": {
+                    "version": "4.0",
+                    "vectorString": "CVSS:4.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                    "baseScore": 8.8,
+                    "baseSeverity": "CRITICAL"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 8.8
+    assert extracted["severity"] == "CRITICAL"
+    assert extracted["vectorString"].startswith("CVSS:4.0/")
+
+
+def test_validate_extract_entry_cvssv40_primary():
+    """Test validate_extract_entry finds Primary CVSS V4.0 metric."""
+    extracted = validate_extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV40": [
+                {"type": "Primary", "cvssData": {
+                    "version": "4.0",
+                    "vectorString": "CVSS:4.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                    "baseScore": 8.8,
+                    "baseSeverity": "CRITICAL"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 8.8
+    assert extracted["severity"] == "CRITICAL"
+    assert extracted["vectorString"].startswith("CVSS:4.0/")
+
+
+def test_validate_extract_entry_tertiary_fallback():
+    """Test validate_extract_entry falls back through all priority levels."""
+    extracted = validate_extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV31": [{"type": "Secondary", "cvssData": None}],
+            "cvssMetricV2": [{"type": "Secondary", "baseSeverity": "MEDIUM"}]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    # Should fall back to V2 metric without valid cvssData
+    assert extracted["baseScore"] == ""
+    assert extracted["severity"] == "MEDIUM"
+    assert extracted["vectorString"] == ""
