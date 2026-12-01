@@ -23,6 +23,35 @@ def clean_text(text):
     # Normalize variants of line endings: \r\n, \n\r, \r to \n
     return text.replace('\r\n', '\n').replace('\n\r', '\n').replace('\r', '\n')
 
+
+def normalize(val):
+    if val is None or val == "":
+        return ""
+    # Normalize float scores for consistent comparison
+    try:
+        f = float(val)
+        # Preserve integer representation: if val was an int or a string
+        # without a decimal point, keep it from becoming "X.0"
+        if isinstance(val, int):
+            return str(val)
+        if isinstance(val, float):
+            return str(f)
+        if isinstance(val, str):
+            # If the string represents an integer (no decimal point),
+            # keep the original form to avoid "5.0" vs "5"
+            try:
+                int(val)
+                return val
+            except ValueError:
+                pass
+            # For non-integer strings, normalize to float representation
+            return str(f)
+        return str(f)
+    except (TypeError, ValueError):
+        # Normalize line endings
+        return clean_text(val)
+
+
 def extract_entry(cve_entry):
     cve_id = str(cve_entry.get('id') or '')
     description = ''
@@ -68,20 +97,36 @@ def extract_entry(cve_entry):
                 break
         # Second pass: fall back to any dict metric if no metric has valid cvssData
         if not found_metric:
+            # Iterate all metrics and prefer those with baseSeverity/severity fields
+            best_metric = None
+            best_key = None
             for key in metric_keys:
                 for m in metrics.get(key) or []:
                     if isinstance(m, dict):
-                        found_metric = (key, m)
-                        break
-                if found_metric:
-                    break
+                        # Prefer metrics that have baseSeverity or severity
+                        has_severity = bool(m.get('baseSeverity') or m.get('severity'))
+                        if best_metric is None:
+                            best_metric = (key, m)
+                            best_key = key
+                        elif has_severity and not (
+                            best_metric[1].get('baseSeverity') or best_metric[1].get('severity')
+                        ):
+                            best_metric = (key, m)
+                            best_key = key
+                        elif not (
+                            best_metric[1].get('baseSeverity') or best_metric[1].get('severity')
+                        ) and not has_severity:
+                            # Keep the first found if neither has severity fields
+                            pass
+            if best_metric:
+                found_metric = best_metric
 
     if found_metric:
         key, m = found_metric
         cvss_data = m.get('cvssData')
         if isinstance(cvss_data, dict):
             ds = cvss_data.get('baseScore')
-            base_score = ds if ds is not None else ''
+            base_score = normalize(ds) if ds is not None else ''
             severity = cvss_data.get('baseSeverity') or m.get('baseSeverity') or m.get('severity') or ''
             vector = cvss_data.get('vectorString') or ''
         else:
@@ -89,6 +134,9 @@ def extract_entry(cve_entry):
             base_score = ''
             severity = m.get('baseSeverity') or m.get('severity') or ''
             vector = ''
+
+    # Normalize baseScore to string for consistent comparison
+    base_score = normalize(base_score) if base_score else ''
 
     return {
         'cve_id': cve_id,

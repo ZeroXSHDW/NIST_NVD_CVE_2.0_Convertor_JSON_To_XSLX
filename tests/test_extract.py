@@ -214,7 +214,7 @@ def test_build_workbook_multiple_years(tmp_path):
         json.dumps(
             {
                 "vulnerabilities": [
-                    {"cve": {"id": "CVE-2023-0001", "descriptions": [{"lang": "en", "value": "Vuln 2023"}]]},
+                    {"cve": {"id": "CVE-2023-0001", "descriptions": [{"lang": "en", "value": "Vuln 2023"}]}},
                 ]
             }
         ),
@@ -428,7 +428,7 @@ def test_validate_extract_entry_cvssv40_primary():
         }
     })
     assert extracted["cve_id"] == "CVE-2020-1"
-    assert extracted["baseScore"] == 8.8
+    assert extracted["baseScore"] == "8.8"
     assert extracted["severity"] == "CRITICAL"
     assert extracted["vectorString"].startswith("CVSS:4.0/")
 
