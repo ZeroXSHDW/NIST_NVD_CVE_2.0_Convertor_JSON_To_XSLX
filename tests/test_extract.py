@@ -694,3 +694,164 @@ def test_extract_entry_vector_only_cvssv2():
     assert extracted["baseScore"] == 5.0
     assert extracted["severity"] == "MEDIUM"
     assert extracted["vectorString"] == "AV:N/AC:L/Au:N/C:P/I:P/A:P"
+
+def test_extract_entry_cvssv40_secondary():
+    """Test extract_entry finds Secondary CVSS V4.0 metric."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV40": [
+                {"type": "Secondary", "cvssData": {
+                    "version": "4.0",
+                    "baseScore": 6.5,
+                    "baseSeverity": "MEDIUM",
+                    "vectorString": "CVSS:4.0/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 6.5
+    assert extracted["severity"] == "MEDIUM"
+    assert extracted["vectorString"].startswith("CVSS:4.0/")
+
+
+def test_extract_entry_cvssv40_primary_without_severity():
+    """Test extract_entry handles CVSS V4.0 primary without baseSeverity."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV40": [
+                {"type": "Primary", "cvssData": {
+                    "version": "4.0",
+                    "baseScore": 7.5,
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 7.5
+    assert extracted["severity"] == ""
+    assert extracted["vectorString"] == ""
+
+
+def test_extract_entry_cvssv40_primary_without_vector():
+    """Test extract_entry handles CVSS V4.0 primary without vectorString."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV40": [
+                {"type": "Primary", "cvssData": {
+                    "version": "4.0",
+                    "baseScore": 7.5,
+                    "baseSeverity": "HIGH"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 7.5
+    assert extracted["severity"] == "HIGH"
+    assert extracted["vectorString"] == ""
+
+
+def test_normalize_edge_cases():
+    """Test normalize handles edge cases gracefully."""
+    from validate_xlsx import normalize
+    # Negative number as string
+    assert normalize("-1") == "-1"
+    # String that looks like a float
+    assert normalize("3.14") == "3.14"
+    # Mixed whitespace
+    assert normalize("  hello  ") == "  hello  "
+    # Empty string with whitespace
+    assert normalize("  ") == "  "
+
+
+def test_extract_entry_multiple_primary_metrics():
+    """Test extract_entry uses first Primary metric found."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV31": [
+                {"type": "Secondary", "cvssData": {"baseScore": 5.0, "baseSeverity": "MEDIUM", "vectorString": "AV:N"}},
+                {"type": "Primary", "cvssData": {"baseScore": 7.5, "baseSeverity": "HIGH", "vectorString": "CVSS:3.1/AV:N"}},
+                {"type": "Primary", "cvssData": {"baseScore": 9.8, "baseSeverity": "CRITICAL", "vectorString": "CVSS:3.1/AV:N/AC:L"}}
+            ]
+        }
+    })
+    # Should use the first Primary metric
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == 7.5
+    assert extracted["severity"] == "HIGH"
+
+
+def test_extract_entry_no_english_descriptions():
+    """Test extract_entry when all descriptions are non-English."""
+    extracted = extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [
+            {"lang": "es", "value": "Spanish description"},
+            {"lang": "fr", "value": "French description"},
+        ],
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["description"] == ""
+
+
+def test_validate_extract_entry_cvssv40_secondary():
+    """Test validate_extract_entry finds Secondary CVSS V4.0 metric."""
+    extracted = validate_extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV40": [
+                {"type": "Secondary", "cvssData": {
+                    "version": "4.0",
+                    "baseScore": 6.5,
+                    "baseSeverity": "MEDIUM",
+                    "vectorString": "CVSS:4.0/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L"
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == "6.5"
+    assert extracted["severity"] == "MEDIUM"
+    assert extracted["vectorString"].startswith("CVSS:4.0/")
+
+
+def test_validate_extract_entry_cvssv40_primary_without_severity():
+    """Test validate_extract_entry handles CVSS V4.0 primary without baseSeverity."""
+    extracted = validate_extract_entry({
+        "id": "CVE-2020-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV40": [
+                {"type": "Primary", "cvssData": {
+                    "version": "4.0",
+                    "baseScore": 7.5,
+                }}
+            ]
+        }
+    })
+    assert extracted["cve_id"] == "CVE-2020-1"
+    assert extracted["baseScore"] == "7.5"
+    assert extracted["severity"] == ""
+    assert extracted["vectorString"] == ""
+
+
+def test_normalize_negative_and_special():
+    """Test normalize handles negative numbers and special strings."""
+    from validate_xlsx import normalize
+    assert normalize("-5") == "-5"
+    assert normalize("-5.0") == "-5.0"
+    assert normalize("CVE-2020-1") == "CVE-2020-1"
+    assert normalize("") == ""
+    assert normalize(None) == ""
+
+
