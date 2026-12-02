@@ -243,6 +243,7 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
         for col_idx, (_, header) in enumerate(COLUMNS, start=1):
             ws.cell(row=1, column=col_idx, value=header)
 
+        row_num_sheet = 2
         vulns = load_vulnerabilities(json_path)
         for vuln in vulns:
             if not isinstance(vuln, dict):
@@ -250,7 +251,7 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
             cve_entry = vuln.get('cve')
             extracted = extract_entry(cve_entry if isinstance(cve_entry, dict) else {})
             for col_idx, (key, _) in enumerate(COLUMNS, start=1):
-                ws.cell(row=row_num, column=col_idx, value=extracted.get(key, ''))
+                ws.cell(row=row_num_sheet, column=col_idx, value=extracted.get(key, ''))
 
             summary = extracted['description'][:200]
             if len(extracted['description']) > 200:
@@ -262,17 +263,17 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
                 'baseScore': extracted['baseScore'],
                 'summary': summary,
             })
-            row_num += 1
+            row_num_sheet += 1
 
         # Set column widths for this year's sheet
         for col_idx, (_, header) in enumerate(COLUMNS, start=1):
             max_width = max(len(header), 15)
             # Account for content length if we have data
-            if row_num > 2:
+            if row_num_sheet > 2:
                 try:
                     content_width = max(
                         len(str(ws.cell(r, col_idx).value or ''))
-                        for r in range(2, row_num)
+                        for r in range(2, row_num_sheet)
                         if ws.cell(r, col_idx).value
                     )
                 except ValueError:
