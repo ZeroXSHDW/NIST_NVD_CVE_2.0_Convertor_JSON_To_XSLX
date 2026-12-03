@@ -13,7 +13,6 @@ Checks performed per yearly feed:
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +20,6 @@ from openpyxl import load_workbook
 
 from utils import COLUMNS, feed_year, load_vulnerabilities, normalize
 from utils import extract_entry as extract_entry_core
-
 
 # --- Configuration ---
 DATA_DIR = Path(__file__).parent / "nvd_data"

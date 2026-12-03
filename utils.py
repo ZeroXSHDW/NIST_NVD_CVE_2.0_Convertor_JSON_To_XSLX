@@ -40,7 +40,7 @@ def load_vulnerabilities(json_path: Path) -> list[dict[str, Any]]:
         - Missing or non-list 'vulnerabilities' key
     """
     try:
-        with open(json_path, "r", encoding="utf-8") as f:
+        with open(json_path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, json.JSONDecodeError) as exc:
         print(f"Warning: skipping unreadable feed {json_path.name}: {exc}")
@@ -54,9 +54,7 @@ def load_vulnerabilities(json_path: Path) -> list[dict[str, Any]]:
     if not isinstance(vulns, list):
         if vulns is None:
             return []
-        print(
-            f"Warning: skipping feed with non-list vulnerabilities: {json_path.name}"
-        )
+        print(f"Warning: skipping feed with non-list vulnerabilities: {json_path.name}")
         return []
     return vulns
 
@@ -181,10 +179,7 @@ def find_best_cvss_metric(
 
     # Third priority: first metric that carries a severity field, else the first metric.
     candidates = [
-        (key, m)
-        for key in metric_keys
-        for m in metrics.get(key) or []
-        if isinstance(m, dict)
+        (key, m) for key in metric_keys for m in metrics.get(key) or [] if isinstance(m, dict)
     ]
     for key, m in candidates:
         if m.get("baseSeverity") or m.get("severity"):
@@ -219,10 +214,7 @@ def extract_cvss_data(
         base_score = str(raw_score)
     # Note: severity falls back to metric-level fields if not in cvssData
     severity = (
-        cvss_data.get("baseSeverity")
-        or metric.get("baseSeverity")
-        or metric.get("severity")
-        or ""
+        cvss_data.get("baseSeverity") or metric.get("baseSeverity") or metric.get("severity") or ""
     )
     vector = cvss_data.get("vectorString") or ""
 

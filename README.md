@@ -37,7 +37,7 @@ The companion sample workbook is checked in at [`docs/branding/sample-NIST_CVE_C
 See [`docs/branding/SCREENSHOTS.md`](docs/branding/SCREENSHOTS.md) for provenance notes.
 
 ---
-[![Python Version](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
+[![Python Version](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![NVD Feed](https://img.shields.io/badge/NVD-CVE_2.0-orange.svg)](https://nvd.nist.gov/vuln/data-feeds)
 

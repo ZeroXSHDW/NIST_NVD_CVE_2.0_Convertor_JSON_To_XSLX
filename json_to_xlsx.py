@@ -183,9 +183,7 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
         if year is None:
             continue
         print(f"Processing {year}...")
-        write_year_sheet(
-            wb, year, load_vulnerabilities(json_path), master_index, seen_cves
-        )
+        write_year_sheet(wb, year, load_vulnerabilities(json_path), master_index, seen_cves)
 
     print("Creating Master INDEX sheet...")
     write_index_sheet(wb, master_index)

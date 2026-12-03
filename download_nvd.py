@@ -53,7 +53,10 @@ def collect_feed_links(html: str, base_url: str = BASE_URL) -> list[str]:
     soup = BeautifulSoup(html, "html.parser")
     links: list[str] = []
     for link in soup.find_all("a", href=True):
-        href = link["href"].strip()
+        href_value = link["href"]
+        if not isinstance(href_value, str):
+            continue
+        href = href_value.strip()
         if "nvdcve-2.0-" not in href or not href.endswith(".json.zip"):
             continue
         if href.startswith("//"):
@@ -121,6 +124,9 @@ def download_feed(url: str, zip_path: Path, headers: dict[str, str]) -> bool:
     The file is written to a `.part` sibling and moved into place only after a
     complete download, so an interrupted run never leaves a truncated file
     under the final name.
+
+    Raises OSError if the destination is unavailable (e.g., permission error).
+    Catches requests.RequestException for download-level errors.
     """
     part_path = zip_path.with_name(zip_path.name + ".part")
     try:
@@ -134,6 +140,9 @@ def download_feed(url: str, zip_path: Path, headers: dict[str, str]) -> bool:
         return True
     except requests.RequestException as exc:
         print(f"Failed! Error: {exc}")
+        return False
+    except OSError as exc:
+        print(f"Failed! Write error: {exc}")
         return False
     finally:
         part_path.unlink(missing_ok=True)
