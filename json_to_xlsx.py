@@ -232,7 +232,6 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
     if not json_files:
         print("No yearly NVD JSON feeds found; writing INDEX-only workbook.")
 
-    row_num = 2
     for json_path in json_files:
         match = re.search(r'nvdcve-2\.0-(\d{4})\.json', json_path.name)
         if not match:

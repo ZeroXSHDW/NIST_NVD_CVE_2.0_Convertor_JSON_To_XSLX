@@ -11,15 +11,16 @@ from openpyxl import load_workbook
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from download_nvd import collect_feed_links, extract_zip_safely  # noqa: E402
-from json_to_xlsx import (  # noqa: E402
+from download_nvd import collect_feed_links, extract_zip_safely
+from json_to_xlsx import (
     build_workbook,
     clean_text,
     extract_entry,
     load_vulnerabilities,
 )
+
 # Import validate module for its extract_entry function
-from validate_xlsx import extract_entry as validate_extract_entry  # noqa: E402
+from validate_xlsx import extract_entry as validate_extract_entry
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_cve.json"
 

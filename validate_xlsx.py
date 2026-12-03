@@ -8,6 +8,7 @@ ensure 100% data accuracy and consistency.
 import json
 import re
 from pathlib import Path
+
 from openpyxl import load_workbook
 
 # --- Configuration ---
@@ -109,20 +110,15 @@ def extract_entry(cve_entry: dict) -> dict:
         if not found_metric:
             # Iterate all metrics and prefer those with baseSeverity/severity fields
             best_metric = None
-            best_key = None
             for key in metric_keys:
                 for m in metrics.get(key) or []:
                     if isinstance(m, dict):
                         # Prefer metrics that have baseSeverity or severity
                         has_severity = bool(m.get('baseSeverity') or m.get('severity'))
-                        if best_metric is None:
-                            best_metric = (key, m)
-                            best_key = key
-                        elif has_severity and not (
+                        if best_metric is None or has_severity and not (
                             best_metric[1].get('baseSeverity') or best_metric[1].get('severity')
                         ):
                             best_metric = (key, m)
-                            best_key = key
                         elif not (
                             best_metric[1].get('baseSeverity') or best_metric[1].get('severity')
                         ) and not has_severity:

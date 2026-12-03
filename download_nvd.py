@@ -115,8 +115,7 @@ def download_and_extract_feeds() -> bool:
             r.raise_for_status()
 
             with open(local_zip_path, "wb") as f:
-                for chunk in r.iter_content(chunk_size=8192):
-                    f.write(chunk)
+                f.writelines(r.iter_content(chunk_size=8192))
 
             if not extract_zip_safely(local_zip_path, TARGET_DIR):
                 print("Failed! Error: empty or corrupt ZIP")
