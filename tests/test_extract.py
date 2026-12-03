@@ -772,6 +772,16 @@ def test_normalize_edge_cases():
     assert normalize("  ") == "  "
 
 
+def test_normalize_bool_is_int():
+    """Test normalize treats bool as int (Python subclass relationship).
+    
+    In Python, bool is a subclass of int, so normalize(True) returns "True"
+    and normalize(False) returns "False" via the int-handling path."""
+    from validate_xlsx import normalize
+    assert normalize(True) == "True"
+    assert normalize(False) == "False"
+
+
 def test_extract_entry_multiple_primary_metrics():
     """Test extract_entry uses first Primary metric found."""
     extracted = extract_entry({
