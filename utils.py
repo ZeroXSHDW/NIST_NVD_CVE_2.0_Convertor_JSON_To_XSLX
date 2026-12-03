@@ -1,0 +1,313 @@
+"""
+Shared utilities for NVD CVE 2.0 processing.
+
+Provides common functions for text cleaning, value normalization,
+and CVE entry extraction used across the pipeline.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+
+def load_vulnerabilities(json_path: Path) -> list[dict[str, Any]]:
+    """
+    Load a feed JSON and return its vulnerabilities list (empty on edge cases).
+
+    Args:
+        json_path: Path to a NVD CVE JSON feed file.
+
+    Returns:
+        List of vulnerability dictionaries, or empty list on any error.
+
+    Handles:
+        - Missing files
+        - Invalid JSON syntax
+        - Non-object JSON root
+        - Missing or non-list 'vulnerabilities' key
+    """
+    try:
+        with open(json_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"Warning: skipping unreadable feed {json_path.name}: {exc}")
+        return []
+
+    if not isinstance(data, dict):
+        print(f"Warning: skipping non-object feed {json_path.name}")
+        return []
+
+    vulns = data.get("vulnerabilities")
+    if not isinstance(vulns, list):
+        if vulns is None:
+            return []
+        print(
+            f"Warning: skipping feed with non-list vulnerabilities: {json_path.name}"
+        )
+        return []
+    return vulns
+
+
+def clean_text(text: str | None) -> str:
+    r"""
+    Normalize text by converting non-strings and normalizing line endings.
+
+    Args:
+        text: Input text that may be a string, None, or other type.
+
+    Returns:
+        Normalized string with CRLF/CR converted to LF.
+
+    Examples:
+        >>> clean_text("a\r\nb")
+        'a\nb'
+        >>> clean_text(None)
+        ''
+        >>> clean_text(42)
+        '42'
+    """
+    if not isinstance(text, str):
+        return str(text or "")
+    return text.replace("\r\n", "\n").replace("\n\r", "\n").replace("\r", "\n")
+
+
+def normalize(val: Any) -> str:
+    """
+    Normalize a value for consistent comparison.
+
+    - None and empty string become ""
+    - Numeric values become strings (preserving int vs float representation)
+    - Non-numeric strings have line endings normalized
+
+    Args:
+        val: Value to normalize (any type)
+
+    Returns:
+        Normalized string representation
+    """
+    if val is None or val == "":
+        return ""
+    # Normalize numeric values for consistent comparison
+    try:
+        f = float(val)
+        # Preserve integer representation: if val was an int or a string
+        # without a decimal point, keep it from becoming "X.0"
+        if isinstance(val, int):
+            return str(val)
+        if isinstance(val, float):
+            return str(f)
+        if isinstance(val, str):
+            # If the string represents an integer (no decimal point),
+            # keep the original form to avoid "5.0" vs "5"
+            try:
+                int(val)
+                return val
+            except ValueError:
+                pass
+            # For non-integer strings, normalize to float representation
+            return str(f)
+        return str(f)
+    except (TypeError, ValueError):
+        # Normalize line endings (fallback for non-numeric values)
+        return clean_text(str(val) if val is not None else "")
+
+
+def extract_english_description(descriptions: list[dict] | None) -> str:
+    """
+    Extract the first English description from a list of description dicts.
+
+    Args:
+        descriptions: List of dicts with 'lang' and 'value' keys, or None.
+
+    Returns:
+        Cleaned English description, or empty string if none found.
+    """
+    if not isinstance(descriptions, list):
+        return ""
+    for desc in descriptions:
+        if not isinstance(desc, dict):
+            continue
+        if desc.get("lang") == "en":
+            return clean_text(desc.get("value", ""))
+    return ""
+
+
+def find_best_cvss_metric(
+    metrics: dict[str, list[dict]] | None,
+    metric_keys: list[str],
+) -> tuple[str, dict] | None:
+    """
+    Find the best CVSS metric from metrics dict following priority order.
+
+    Priority:
+    1. Primary metric (type='Primary') in version order V40 > V31 > V30 > V2
+    2. Any metric with valid cvssData in version order
+    3. Best metric with baseSeverity/severity fields
+
+    Args:
+        metrics: The metrics dict from a CVE entry.
+        metric_keys: Ordered list of metric keys to check (e.g., cvssMetricV40).
+
+    Returns:
+        Tuple of (metric_key, metric_dict) or None if no valid metric found.
+    """
+    if not isinstance(metrics, dict):
+        return None
+
+    # First priority: Primary metric
+    for key in metric_keys:
+        for m in metrics.get(key) or []:
+            if not isinstance(m, dict):
+                continue
+            if m.get("type") == "Primary":
+                return (key, m)
+
+    # Second priority: Any metric with valid cvssData dict
+    for key in metric_keys:
+        for m in metrics.get(key) or []:
+            if isinstance(m, dict) and isinstance(m.get("cvssData"), dict):
+                return (key, m)
+
+    # Third priority: Best metric with baseSeverity/severity fields
+    best_metric: tuple[str, dict] | None = None
+    for key in metric_keys:
+        for m in metrics.get(key) or []:
+            if not isinstance(m, dict):
+                continue
+            has_severity = bool(m.get("baseSeverity") or m.get("severity"))
+            best_has_severity = bool(
+                best_metric[1].get("baseSeverity")
+                or best_metric[1].get("severity")
+            ) if best_metric else False
+            if best_metric is None or (has_severity and not best_has_severity):
+                best_metric = (key, m)
+
+    return best_metric
+
+
+def extract_cvss_data(
+    metric: dict,
+) -> tuple[str | int | float, str, str]:
+    """
+    Extract baseScore, severity, and vectorString from a CVSS metric.
+
+    Args:
+        metric: A single metric dict (e.g., from cvssMetricV31 list).
+
+    Returns:
+        Tuple of (baseScore, severity, vectorString).
+        baseScore is kept as int/float for Excel numeric storage,
+        severity and vectorString are strings.
+    """
+    cvss_data = metric.get("cvssData")
+    if not isinstance(cvss_data, dict):
+        cvss_data = {}
+
+    raw_score: Any = cvss_data.get("baseScore")
+    if raw_score is None:
+        base_score: str | int | float = ""
+    elif isinstance(raw_score, (int, float)):
+        base_score = raw_score
+    else:
+        base_score = str(raw_score)
+    # Note: severity falls back to metric-level fields if not in cvssData
+    severity = (
+        cvss_data.get("baseSeverity")
+        or metric.get("baseSeverity")
+        or metric.get("severity")
+        or ""
+    )
+    vector = cvss_data.get("vectorString") or ""
+
+    return base_score, severity, vector
+
+
+def extract_entry(cve_entry: dict[str, Any]) -> dict[str, str | int | float]:
+    """
+    Extract relevant fields from a CVE entry dictionary.
+
+    Handles CVSS metrics in priority order:
+    1. Primary metric (type='Primary')
+    2. First available metric with valid cvssData if no Primary exists
+    3. Best metric with baseSeverity/severity fields as fallback
+    4. CVSS V4.0 > V3.1 > V3.0 > V2 priority
+
+    Args:
+        cve_entry: A CVE entry dictionary from NVD JSON feed.
+
+    Returns:
+        Dictionary with extracted fields: cve_id, description, published,
+        lastModified, baseScore (int/float or empty str), severity, vectorString.
+
+    Note:
+        baseScore is kept as int/float for Excel numeric storage.
+        Other fields are always strings.
+    """
+    if not isinstance(cve_entry, dict):
+        cve_entry = {}
+
+    cve_id = str(cve_entry.get("id") or "")
+    description = extract_english_description(cve_entry.get("descriptions"))
+    published = str(cve_entry.get("published") or "")
+    last_modified = str(cve_entry.get("lastModified") or "")
+
+    metrics = cve_entry.get("metrics")
+    if not isinstance(metrics, dict):
+        metrics = {}
+
+    metric_keys = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]
+    found_metric = find_best_cvss_metric(metrics, metric_keys)
+
+    base_score: str | int | float = ""
+    severity = ""
+    vector = ""
+
+    if found_metric:
+        _, m = found_metric
+        base_score, severity, vector = extract_cvss_data(m)
+
+    return {
+        "cve_id": cve_id,
+        "description": description,
+        "published": published,
+        "lastModified": last_modified,
+        "baseScore": base_score,
+        "severity": severity if severity is not None else "",
+        "vectorString": vector if vector is not None else "",
+    }
+
+
+# --- Column Definitions ---
+
+# Columns for annual sheets
+COLUMNS: list[tuple[str, str]] = [
+    ("cve_id", "CVE ID"),
+    ("description", "Description (EN)"),
+    ("published", "Published Date"),
+    ("lastModified", "Last Modified Date"),
+    ("baseScore", "Base Score"),
+    ("severity", "Severity"),
+    ("vectorString", "CVSS Vector"),
+]
+
+# Columns for the Master INDEX sheet
+INDEX_COLUMNS: list[tuple[str, str]] = [
+    ("cve_id", "CVE ID"),
+    ("year", "Year/Sheet"),
+    ("severity", "Severity"),
+    ("baseScore", "Base Score"),
+    ("summary", "Summary (Short Description)"),
+]
+
+# Column keys for validation (matching annual sheets)
+VALIDATION_COLUMNS: list[str] = [
+    "cve_id",
+    "description",
+    "published",
+    "lastModified",
+    "baseScore",
+    "severity",
+    "vectorString",
+]

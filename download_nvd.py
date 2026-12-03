@@ -47,8 +47,9 @@ def collect_feed_links(html: str, base_url: str = BASE_URL) -> list[str]:
 
 def extract_zip_safely(zip_path: Path, dest_dir: Path) -> bool:
     """
-    Extract a ZIP if it contains at least one member.
-    Returns False for missing, empty, or corrupt archives.
+    Extract a ZIP if it contains at least one member, safely avoiding ZIP slip.
+
+    Returns False for missing, empty, corrupt archives, or path traversal attempts.
     """
     if not zip_path.is_file() or zip_path.stat().st_size == 0:
         return False
@@ -57,6 +58,16 @@ def extract_zip_safely(zip_path: Path, dest_dir: Path) -> bool:
             names = z.namelist()
             if not names:
                 return False
+            # Validate all paths before extraction to prevent ZIP slip
+            dest_dir_resolved = dest_dir.resolve()
+            for name in names:
+                member_path = (dest_dir / name).resolve()
+                # Check that the extracted path is within the destination directory
+                try:
+                    member_path.relative_to(dest_dir_resolved)
+                except ValueError:
+                    print(f"Warning: ZIP contains path traversal attempt: {name}")
+                    return False
             z.extractall(dest_dir)
         return True
     except zipfile.BadZipFile:
@@ -115,7 +126,9 @@ def download_and_extract_feeds() -> bool:
             r.raise_for_status()
 
             with open(local_zip_path, "wb") as f:
-                f.writelines(r.iter_content(chunk_size=8192))
+                for chunk in r.iter_content(chunk_size=8192):
+                    if chunk:
+                        f.write(chunk)
 
             if not extract_zip_safely(local_zip_path, TARGET_DIR):
                 print("Failed! Error: empty or corrupt ZIP")
@@ -133,4 +146,5 @@ def download_and_extract_feeds() -> bool:
 
 if __name__ == "__main__":
     import sys
+
     sys.exit(0 if download_and_extract_feeds() else 1)

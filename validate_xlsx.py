@@ -1,165 +1,53 @@
 """
 NIST CVE Data Integrity Validator
-----------------------------------
+---------------------------------
 Verifies the generated XLSX workbook against the source JSON files to
 ensure 100% data accuracy and consistency.
 """
 
+from __future__ import annotations
+
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from openpyxl import load_workbook
 
+from utils import COLUMNS, extract_entry as extract_entry_core, normalize
+
+
 # --- Configuration ---
 DATA_DIR = Path(__file__).parent / "nvd_data"
-XLSX_PATH = Path(__file__).parent / 'NIST_CVE_Compiled.xlsx'
-
-# Columns order used in the workbook
-COLUMNS = ['cve_id', 'description', 'published', 'lastModified', 'baseScore', 'severity', 'vectorString']
+XLSX_PATH = Path(__file__).parent / "NIST_CVE_Compiled.xlsx"
 
 
-def clean_text(text: str | None) -> str:
-    """Normalize text by converting non-strings and normalizing line endings."""
-    if not isinstance(text, str):
-        return str(text or '')
-    # Normalize variants of line endings: \r\n, \n\r, \r to \n
-    return text.replace('\r\n', '\n').replace('\n\r', '\n').replace('\r', '\n')
-
-
-def normalize(val) -> str:
+def extract_entry(cve_entry: dict[str, Any]) -> dict[str, str]:
     """
-    Normalize a value for consistent comparison.
-    
-    - None and empty string become ""
-    - Numeric values become strings (preserving int vs float representation)
-    - Non-numeric strings have line endings normalized
+    Extract relevant fields from a CVE entry dictionary, normalized for comparison.
+
+    Wraps the shared extract_entry from utils, then normalizes all values to
+    strings via `normalize()` so workbook cells (numeric) and JSON values
+    (numeric) compare consistently.
+
+    Args:
+        cve_entry: A CVE entry dictionary from NVD JSON feed.
+
+    Returns:
+        Dictionary with extracted fields, all as normalized strings.
     """
-    if val is None or val == "":
-        return ""
-    # Normalize float scores for consistent comparison
-    try:
-        f = float(val)
-        # Preserve integer representation: if val was an int or a string
-        # without a decimal point, keep it from becoming "X.0"
-        if isinstance(val, int):
-            return str(val)
-        if isinstance(val, float):
-            return str(f)
-        if isinstance(val, str):
-            # If the string represents an integer (no decimal point),
-            # keep the original form to avoid "5.0" vs "5"
-            try:
-                int(val)
-                return val
-            except ValueError:
-                pass
-            # For non-integer strings, normalize to float representation
-            return str(f)
-        return str(f)
-    except (TypeError, ValueError):
-        # Normalize line endings (fallback for non-numeric values)
-        return clean_text(str(val) if val is not None else '')
-
-
-def extract_entry(cve_entry: dict) -> dict:
-    """Extract relevant fields from a CVE entry dictionary."""
-    cve_id = str(cve_entry.get('id') or '')
-    description = ''
-    descriptions = cve_entry.get('descriptions')
-    if isinstance(descriptions, list):
-        for desc in descriptions:
-            if isinstance(desc, dict) and desc.get('lang') == 'en':
-                description = clean_text(desc.get('value', ''))
-                break
-    published = str(cve_entry.get('published') or '')
-    last_modified = str(cve_entry.get('lastModified') or '')
-
-    base_score = ''
-    severity = ''
-    vector = ''
-    metrics = cve_entry.get('metrics')
-    if not isinstance(metrics, dict):
-        metrics = {}
-
-    # Ordered list of standards to check
-    metric_keys = ['cvssMetricV40', 'cvssMetricV31', 'cvssMetricV30', 'cvssMetricV2']
-
-    found_metric = None
-    # First priority: Primary metric
-    for key in metric_keys:
-        for m in metrics.get(key) or []:
-            if isinstance(m, dict) and m.get('type') == 'Primary':
-                found_metric = (key, m)
-                break
-        if found_metric:
-            break
-
-    # Second priority: Any metric (Secondary/etc.)
-    # Prefer metrics that have valid cvssData dict; fall back to any dict metric
-    if not found_metric:
-        # First pass: look for metrics with valid cvssData
-        for key in metric_keys:
-            for m in metrics.get(key) or []:
-                if isinstance(m, dict) and isinstance(m.get('cvssData'), dict):
-                    found_metric = (key, m)
-                    break
-            if found_metric:
-                break
-        # Second pass: fall back to any dict metric if no metric has valid cvssData
-        if not found_metric:
-            # Iterate all metrics and prefer those with baseSeverity/severity fields
-            best_metric = None
-            for key in metric_keys:
-                for m in metrics.get(key) or []:
-                    if isinstance(m, dict):
-                        # Prefer metrics that have baseSeverity or severity
-                        has_severity = bool(m.get('baseSeverity') or m.get('severity'))
-                        if best_metric is None or has_severity and not (
-                            best_metric[1].get('baseSeverity') or best_metric[1].get('severity')
-                        ):
-                            best_metric = (key, m)
-                        elif not (
-                            best_metric[1].get('baseSeverity') or best_metric[1].get('severity')
-                        ) and not has_severity:
-                            # Keep the first found if neither has severity fields
-                            pass
-            if best_metric:
-                found_metric = best_metric
-
-    if found_metric:
-        key, m = found_metric
-        cvss_data = m.get('cvssData')
-        if isinstance(cvss_data, dict):
-            ds = cvss_data.get('baseScore')
-            base_score = normalize(ds) if ds is not None else ''
-            severity = cvss_data.get('baseSeverity') or m.get('baseSeverity') or m.get('severity') or ''
-            vector = cvss_data.get('vectorString') or ''
-        else:
-            # cvss_data is None or not a dict; fall back to metric-level fields
-            base_score = ''
-            severity = m.get('baseSeverity') or m.get('severity') or ''
-            vector = ''
-
-    return {
-        'cve_id': cve_id,
-        'description': description,
-        'published': published,
-        'lastModified': last_modified,
-        'baseScore': base_score,
-        'severity': severity if severity is not None else '',
-        'vectorString': vector if vector is not None else '',
-    }
+    extracted = extract_entry_core(cve_entry)
+    return {key: normalize(value) for key, value in extracted.items()}
 
 
 def main() -> int:
     """Main validation routine. Returns 0 on success, 1 on mismatch."""
     print(f"Loading workbook {XLSX_PATH} for definitive perfection check...")
     wb = load_workbook(XLSX_PATH, read_only=True)
-    mismatches = []
-    json_files = sorted(DATA_DIR.glob('nvdcve-2.0-*.json'))
+    mismatches: list[tuple[Any, ...]] = []
+    json_files = sorted(DATA_DIR.glob("nvdcve-2.0-*.json"))
     for json_path in json_files:
-        year_match = re.search(r'nvdcve-2\.0-(\d{4})\.json', json_path.name)
+        year_match = re.search(r"nvdcve-2\.0-(\d{4})\.json", json_path.name)
         if not year_match:
             continue
         year = year_match.group(1)
@@ -169,36 +57,43 @@ def main() -> int:
             print(f"Warning: No sheet for year {year}")
             continue
         print(f"Checking {year}...")
-        with open(json_path, 'r', encoding='utf-8') as f:
+        with open(json_path, "r", encoding="utf-8") as f:
             json_data = json.load(f)
-        vulns = json_data.get('vulnerabilities', [])
-        # Build lookup
-        json_lookup = {v['cve']['id']: extract_entry(v['cve']) for v in vulns if isinstance(v.get('cve'), dict)}
+        vulns = json_data.get("vulnerabilities", [])
+        # Build lookup by CVE ID for fast matching
+        json_lookup = {
+            v["cve"]["id"]: extract_entry(v["cve"])
+            for v in vulns
+            if isinstance(v.get("cve"), dict)
+        }
+        # Column keys matching the workbook layout
+        column_keys = [key for key, _ in COLUMNS]
         # Iterate rows
         for row in ws.iter_rows(min_row=2, values_only=True):
             if row[0] is None:
                 break  # End of data
-            row_dict = dict(zip(COLUMNS, row))
-            cve_id = row_dict['cve_id']
+            row_dict = dict(zip(column_keys, row, strict=False))
+            cve_id = row_dict["cve_id"]
             if cve_id not in json_lookup:
-                mismatches.append((year, cve_id, 'Missing in JSON'))
+                mismatches.append((year, cve_id, "Missing in JSON"))
                 continue
             json_entry = json_lookup[cve_id]
-            for key in COLUMNS:
+            for key in column_keys:
                 wb_val = normalize(row_dict[key])
-                js_val = normalize(json_entry[key])
+                js_val = json_entry[key]
                 if wb_val != js_val:
                     mismatches.append((year, cve_id, key, wb_val, js_val))
     if mismatches:
-        print('Found mismatches:')
+        print("Found mismatches:")
         for m in mismatches[:10]:
             print(m)
         print(f"Total mismatches: {len(mismatches)}")
         return 1
-    print('All rows match source JSON perfectly.')
+    print("All rows match source JSON perfectly.")
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     import sys
+
     sys.exit(main() or 0)
