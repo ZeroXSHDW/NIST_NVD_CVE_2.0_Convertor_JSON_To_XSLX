@@ -1,2 +1,7 @@
 -r requirements.txt
-pytest==8.3.5
+pytest==8.4.2
+pytest-cov==7.1.0
+ruff==0.17.6
+mypy==2.4.1
+types-requests==2.33.0.20261030
+types-openpyxl==3.1.5.20261122

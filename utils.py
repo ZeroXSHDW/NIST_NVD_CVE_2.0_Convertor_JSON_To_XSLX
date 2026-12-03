@@ -8,8 +8,19 @@ and CVE entry extraction used across the pipeline.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
+
+# Matches NVD 2.0 yearly feed filenames, e.g. nvdcve-2.0-2024.json.
+# Dynamic feeds (modified/recent) deliberately do not match.
+FEED_YEAR_PATTERN = re.compile(r"nvdcve-2\.0-(\d{4})\.json$")
+
+
+def feed_year(filename: str) -> str | None:
+    """Return the 4-digit year encoded in an NVD 2.0 feed filename, or None."""
+    match = FEED_YEAR_PATTERN.match(filename)
+    return match.group(1) if match else None
 
 
 def load_vulnerabilities(json_path: Path) -> list[dict[str, Any]]:
@@ -159,9 +170,7 @@ def find_best_cvss_metric(
     # First priority: Primary metric
     for key in metric_keys:
         for m in metrics.get(key) or []:
-            if not isinstance(m, dict):
-                continue
-            if m.get("type") == "Primary":
+            if isinstance(m, dict) and m.get("type") == "Primary":
                 return (key, m)
 
     # Second priority: Any metric with valid cvssData dict
@@ -170,21 +179,17 @@ def find_best_cvss_metric(
             if isinstance(m, dict) and isinstance(m.get("cvssData"), dict):
                 return (key, m)
 
-    # Third priority: Best metric with baseSeverity/severity fields
-    best_metric: tuple[str, dict] | None = None
-    for key in metric_keys:
-        for m in metrics.get(key) or []:
-            if not isinstance(m, dict):
-                continue
-            has_severity = bool(m.get("baseSeverity") or m.get("severity"))
-            best_has_severity = bool(
-                best_metric[1].get("baseSeverity")
-                or best_metric[1].get("severity")
-            ) if best_metric else False
-            if best_metric is None or (has_severity and not best_has_severity):
-                best_metric = (key, m)
-
-    return best_metric
+    # Third priority: first metric that carries a severity field, else the first metric.
+    candidates = [
+        (key, m)
+        for key in metric_keys
+        for m in metrics.get(key) or []
+        if isinstance(m, dict)
+    ]
+    for key, m in candidates:
+        if m.get("baseSeverity") or m.get("severity"):
+            return (key, m)
+    return candidates[0] if candidates else None
 
 
 def extract_cvss_data(

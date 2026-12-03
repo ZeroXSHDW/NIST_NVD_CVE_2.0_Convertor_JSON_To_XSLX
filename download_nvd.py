@@ -8,25 +8,41 @@ Features:
 - Skip historical yearly files if already present.
 - Always fetch 'modified' and 'recent' feeds for latest updates.
 - Robust error handling with a descriptive User-Agent.
+- Atomic downloads (partial files never linger under the final name).
+- ZIP slip and zip-bomb protection during extraction.
 """
 
 from __future__ import annotations
 
+import os
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 from bs4 import BeautifulSoup
 
 # --- Configuration ---
 BASE_URL = "https://nvd.nist.gov"
-FEEDS_URL = "https://nvd.nist.gov/vuln/data-feeds"
+FEEDS_URL = f"{BASE_URL}/vuln/data-feeds"
 TARGET_DIR = Path(__file__).parent / "nvd_data"
 USER_AGENT = (
     "NIST-NVD-CVE-2.0-Converter/1.0 "
     "(+https://github.com/ZeroXSHDW/NIST_NVD_CVE_2.0_Convertor_JSON_To_XSLX; "
     "research/data-pipeline)"
 )
+
+# (connect timeout, read timeout) in seconds.
+REQUEST_TIMEOUT = (30, 60)
+DOWNLOAD_CHUNK_SIZE = 8192
+# Safety limit on total uncompressed ZIP content to blunt zip bombs.
+# Real NVD yearly feeds stay far below this.
+MAX_UNCOMPRESSED_BYTES = 10 * 1024**3  # 10 GiB
+
+
+def zip_filename(url: str) -> str:
+    """Return the local filename for a feed ZIP URL (query/fragment stripped)."""
+    return Path(urlsplit(url).path).name
 
 
 def collect_feed_links(html: str, base_url: str = BASE_URL) -> list[str]:
@@ -37,19 +53,31 @@ def collect_feed_links(html: str, base_url: str = BASE_URL) -> list[str]:
     soup = BeautifulSoup(html, "html.parser")
     links: list[str] = []
     for link in soup.find_all("a", href=True):
-        href = link["href"]
-        if "nvdcve-2.0-" in href and href.endswith(".json.zip"):
-            if not href.startswith("http"):
-                href = f"{base_url.rstrip('/')}/{href.lstrip('/')}"
-            links.append(href)
+        href = link["href"].strip()
+        if "nvdcve-2.0-" not in href or not href.endswith(".json.zip"):
+            continue
+        if href.startswith("//"):
+            href = f"https:{href}"
+        elif not href.startswith(("http://", "https://")):
+            href = f"{base_url.rstrip('/')}/{href.lstrip('/')}"
+        links.append(href)
     return sorted(set(links))
 
 
-def extract_zip_safely(zip_path: Path, dest_dir: Path) -> bool:
+def extract_zip_safely(
+    zip_path: Path,
+    dest_dir: Path,
+    max_uncompressed: int = MAX_UNCOMPRESSED_BYTES,
+) -> bool:
     """
-    Extract a ZIP if it contains at least one member, safely avoiding ZIP slip.
+    Extract a ZIP if it contains at least one member, safely.
 
-    Returns False for missing, empty, corrupt archives, or path traversal attempts.
+    Guards against:
+    - Missing, empty, or corrupt archives
+    - Path traversal (ZIP slip)
+    - Zip bombs (total uncompressed size cap)
+
+    Returns False when any check fails or extraction errors occur.
     """
     if not zip_path.is_file() or zip_path.stat().st_size == 0:
         return False
@@ -58,22 +86,57 @@ def extract_zip_safely(zip_path: Path, dest_dir: Path) -> bool:
             names = z.namelist()
             if not names:
                 return False
-            # Validate all paths before extraction to prevent ZIP slip
+
+            # Zip-bomb guard: refuse archives whose declared uncompressed
+            # size exceeds the safety limit.
+            total_uncompressed = sum(info.file_size for info in z.infolist())
+            if total_uncompressed > max_uncompressed:
+                print(
+                    f"Warning: ZIP too large to extract safely "
+                    f"({total_uncompressed} > {max_uncompressed} bytes): {zip_path.name}"
+                )
+                return False
+
+            # Validate all paths before extraction to prevent ZIP slip.
             dest_dir_resolved = dest_dir.resolve()
             for name in names:
                 member_path = (dest_dir / name).resolve()
-                # Check that the extracted path is within the destination directory
                 try:
                     member_path.relative_to(dest_dir_resolved)
                 except ValueError:
                     print(f"Warning: ZIP contains path traversal attempt: {name}")
                     return False
+
             z.extractall(dest_dir)
         return True
     except zipfile.BadZipFile:
         return False
     except OSError:
         return False
+
+
+def download_feed(url: str, zip_path: Path, headers: dict[str, str]) -> bool:
+    """Stream-download `url` to `zip_path` atomically. True on success.
+
+    The file is written to a `.part` sibling and moved into place only after a
+    complete download, so an interrupted run never leaves a truncated file
+    under the final name.
+    """
+    part_path = zip_path.with_name(zip_path.name + ".part")
+    try:
+        with requests.get(url, headers=headers, stream=True, timeout=REQUEST_TIMEOUT) as r:
+            r.raise_for_status()
+            with open(part_path, "wb") as f:
+                for chunk in r.iter_content(chunk_size=DOWNLOAD_CHUNK_SIZE):
+                    if chunk:
+                        f.write(chunk)
+        os.replace(part_path, zip_path)
+        return True
+    except requests.RequestException as exc:
+        print(f"Failed! Error: {exc}")
+        return False
+    finally:
+        part_path.unlink(missing_ok=True)
 
 
 def download_and_extract_feeds() -> bool:
@@ -92,7 +155,7 @@ def download_and_extract_feeds() -> bool:
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
     try:
-        response = requests.get(FEEDS_URL, headers=headers, timeout=30)
+        response = requests.get(FEEDS_URL, headers=headers, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
     except requests.RequestException as e:
         print(f"Error fetching the feeds page: {e}")
@@ -107,9 +170,9 @@ def download_and_extract_feeds() -> bool:
 
     success_count = 0
     for url in links:
-        zip_name = url.split("/")[-1]
+        zip_name = zip_filename(url)
         local_zip_path = TARGET_DIR / zip_name
-        json_name = zip_name.replace(".zip", "")
+        json_name = zip_name.removesuffix(".zip")
         local_json_path = TARGET_DIR / json_name
 
         # Always re-download "modified" and "recent" feeds for latest updates.
@@ -121,23 +184,15 @@ def download_and_extract_feeds() -> bool:
             continue
 
         print(f"↓ Downloading {zip_name}...", end=" ", flush=True)
-        try:
-            r = requests.get(url, headers=headers, stream=True, timeout=60)
-            r.raise_for_status()
+        if not download_feed(url, local_zip_path, headers):
+            continue
 
-            with open(local_zip_path, "wb") as f:
-                for chunk in r.iter_content(chunk_size=8192):
-                    if chunk:
-                        f.write(chunk)
+        if not extract_zip_safely(local_zip_path, TARGET_DIR):
+            print("Failed! Error: empty, corrupt, or unsafe ZIP")
+            continue
 
-            if not extract_zip_safely(local_zip_path, TARGET_DIR):
-                print("Failed! Error: empty or corrupt ZIP")
-                continue
-
-            print("Done.")
-            success_count += 1
-        except requests.RequestException as e:
-            print(f"Failed! Error: {e}")
+        print("Done.")
+        success_count += 1
 
     print(f"\nSummary: {success_count}/{len(links)} feeds processed successfully.")
     print(f"Data directory: {TARGET_DIR.absolute()}")

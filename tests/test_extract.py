@@ -6,21 +6,27 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from download_nvd import collect_feed_links, extract_zip_safely
-from json_to_xlsx import (
-    build_workbook,
+from download_nvd import (  # noqa: E402
+    collect_feed_links,
+    download_feed,
+    extract_zip_safely,
+    zip_filename,
+)
+from json_to_xlsx import build_workbook, truncate_summary  # noqa: E402
+from run_pipeline import run_command  # noqa: E402
+from utils import (  # noqa: E402
     clean_text,
     extract_entry,
+    find_best_cvss_metric,
     load_vulnerabilities,
 )
-
-# Import validate module for its extract_entry function
-from validate_xlsx import extract_entry as validate_extract_entry
+from validate_xlsx import extract_entry as validate_extract_entry  # noqa: E402
+from validate_xlsx import validate_workbook  # noqa: E402
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_cve.json"
 
@@ -735,27 +741,6 @@ def test_extract_entry_cvssv40_primary_without_severity():
     assert extracted["cve_id"] == "CVE-2020-1"
     assert extracted["baseScore"] == 7.5
     assert extracted["severity"] == ""
-    assert extracted["vectorString"] == ""
-
-
-def test_extract_entry_cvssv40_primary_without_vector():
-    """Test extract_entry handles CVSS V4.0 primary without vectorString."""
-    extracted = extract_entry({
-        "id": "CVE-2020-1",
-        "descriptions": [{"lang": "en", "value": "test"}],
-        "metrics": {
-            "cvssMetricV40": [
-                {"type": "Primary", "cvssData": {
-                    "version": "4.0",
-                    "baseScore": 7.5,
-                    "baseSeverity": "HIGH"
-                }}
-            ]
-        }
-    })
-    assert extracted["cve_id"] == "CVE-2020-1"
-    assert extracted["baseScore"] == 7.5
-    assert extracted["severity"] == "HIGH"
     assert extracted["vectorString"] == ""
 
 

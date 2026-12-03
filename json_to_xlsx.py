@@ -9,6 +9,7 @@ Features:
 - Master INDEX sheet for rapid lookup (CVE ID, Year, Severity, Score, Summary)
 - Proper handling of CVSS v2/v3/v4 metrics with Primary/Secondary preferences
 - Tolerance for missing or malformed data
+- Duplicate CVE IDs are skipped (first occurrence wins)
 
 Output Format:
 - Numeric values (baseScore) are stored as Excel numbers for sorting/filtering
@@ -18,7 +19,6 @@ Output Format:
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
@@ -28,15 +28,122 @@ from openpyxl.utils import get_column_letter
 from utils import (
     COLUMNS,
     INDEX_COLUMNS,
-    clean_text,  # noqa: F401 - imported by tests
     extract_entry,
+    feed_year,
     load_vulnerabilities,
 )
-
 
 # --- Configuration ---
 DATA_DIR: Path = Path(__file__).parent / "nvd_data"
 OUTPUT_FILE: Path = Path(__file__).parent / "NIST_CVE_Compiled.xlsx"
+
+SUMMARY_MAX_LEN = 200
+TRUNCATION_SUFFIX = "..."
+MIN_COL_WIDTH = 15
+# Excel clamps column widths at 255 characters; keep sheets readable and safe.
+MAX_COL_WIDTH = 100
+
+
+def truncate_summary(description: str, max_len: int = SUMMARY_MAX_LEN) -> str:
+    """Return a short summary, appending an ellipsis only when truncated."""
+    if len(description) <= max_len:
+        return description
+    return description[:max_len] + TRUNCATION_SUFFIX
+
+
+def fit_column_widths(
+    ws: Any,
+    headers: list[str],
+    content_widths: list[int],
+) -> None:
+    """Set column widths from tracked content lengths, clamped to sane bounds."""
+    for col_idx, (header, content_width) in enumerate(
+        zip(headers, content_widths, strict=True), start=1
+    ):
+        width = min(MAX_COL_WIDTH, max(MIN_COL_WIDTH, len(header), content_width))
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+
+
+def write_year_sheet(
+    wb: Workbook,
+    year: str,
+    vulns: list[dict[str, Any]],
+    master_index: list[dict[str, Any]],
+    seen_cves: set[str],
+) -> None:
+    """Write one annual sheet and extend master_index with its CVEs.
+
+    Entries whose CVE ID was already written (in any year) are skipped so the
+    workbook never contains duplicate CVE rows. Entries without a CVE ID are
+    still written to the sheet for data tolerance, but do not register in
+    seen_cves and are excluded from the INDEX.
+    """
+    ws = wb.create_sheet(title=year)
+    headers = [header for _, header in COLUMNS]
+    ws.append(headers)
+    content_widths = [0] * len(COLUMNS)
+
+    for vuln in vulns:
+        if not isinstance(vuln, dict):
+            continue
+        cve_entry = vuln.get("cve")
+        extracted = extract_entry(cve_entry if isinstance(cve_entry, dict) else {})
+
+        cve_id = str(extracted["cve_id"])
+        if cve_id:
+            if cve_id in seen_cves:
+                print(f"Skipping duplicate CVE {cve_id} in {year} feed")
+                continue
+            seen_cves.add(cve_id)
+
+        row = [extracted.get(key, "") for key, _ in COLUMNS]
+        ws.append(row)
+        for col_idx, value in enumerate(row):
+            content_widths[col_idx] = max(content_widths[col_idx], len(str(value)))
+
+        if not cve_id:
+            continue
+        master_index.append(
+            {
+                "cve_id": cve_id,
+                "year": year,
+                "severity": extracted["severity"],
+                "baseScore": extracted["baseScore"],
+                "summary": truncate_summary(str(extracted["description"])),
+            }
+        )
+
+    fit_column_widths(ws, headers, content_widths)
+
+
+def write_index_sheet(wb: Workbook, master_index: list[dict[str, Any]]) -> None:
+    """Write the master INDEX sheet at position 0, sorted by CVE ID (Z-A)."""
+    idx_ws = wb.create_sheet(title="INDEX", index=0)
+    headers = [header for _, header in INDEX_COLUMNS]
+    idx_ws.append(headers)
+    content_widths = [0] * len(INDEX_COLUMNS)
+
+    master_index.sort(key=lambda entry: entry["cve_id"], reverse=True)
+    for entry in master_index:
+        row = [entry.get(key, "") for key, _ in INDEX_COLUMNS]
+        idx_ws.append(row)
+        for col_idx, value in enumerate(row):
+            content_widths[col_idx] = max(content_widths[col_idx], len(str(value)))
+
+    fit_column_widths(idx_ws, headers, content_widths)
+
+
+def collect_feed_files(data_dir: Path) -> list[Path]:
+    """Return sorted yearly NVD feed files under data_dir (empty if missing)."""
+    data_dir = Path(data_dir)
+    if not data_dir.is_dir():
+        print(f"Warning: data directory missing: {data_dir}")
+        return []
+    return [
+        path
+        for path in sorted(data_dir.glob("nvdcve-2.0-*.json"))
+        if feed_year(path.name) is not None
+    ]
 
 
 def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -> Path:
@@ -61,98 +168,30 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
     """
     wb = Workbook()
     default_sheet = wb.active
-    wb.remove(default_sheet)
+    if default_sheet is not None:
+        wb.remove(default_sheet)
 
     master_index: list[dict[str, Any]] = []
-    data_dir = Path(data_dir)
-    if not data_dir.is_dir():
-        print(f"Warning: data directory missing: {data_dir}")
-        json_files: list[Path] = []
-    else:
-        json_files = sorted(data_dir.glob("nvdcve-2.0-*.json"))
+    seen_cves: set[str] = set()
 
+    json_files = collect_feed_files(data_dir)
     if not json_files:
         print("No yearly NVD JSON feeds found; writing INDEX-only workbook.")
 
     for json_path in json_files:
-        match = re.search(r"nvdcve-2\.0-(\d{4})\.json", json_path.name)
-        if not match:
+        year = feed_year(json_path.name)
+        if year is None:
             continue
-        year = match.group(1)
         print(f"Processing {year}...")
-        ws = wb.create_sheet(title=year)
-        for col_idx, (_, header) in enumerate(COLUMNS, start=1):
-            ws.cell(row=1, column=col_idx, value=header)
-
-        row_num_sheet = 2
-        vulns = load_vulnerabilities(json_path)
-        for vuln in vulns:
-            if not isinstance(vuln, dict):
-                continue
-            cve_entry = vuln.get("cve")
-            extracted = extract_entry(cve_entry if isinstance(cve_entry, dict) else {})
-            for col_idx, (key, _) in enumerate(COLUMNS, start=1):
-                ws.cell(row=row_num_sheet, column=col_idx, value=extracted.get(key, ""))
-
-            description = str(extracted["description"])
-            summary = description[:200]
-            if len(description) > 200:
-                summary += "..."
-            master_index.append(
-                {
-                    "cve_id": extracted["cve_id"],
-                    "year": year,
-                    "severity": extracted["severity"],
-                    "baseScore": extracted["baseScore"],
-                    "summary": summary,
-                }
-            )
-            row_num_sheet += 1
-
-        # Set column widths for this year's sheet
-        for col_idx, (_, header) in enumerate(COLUMNS, start=1):
-            max_width = max(len(header), 15)
-            # Account for content length if we have data
-            if row_num_sheet > 2:
-                try:
-                    content_width = max(
-                        len(str(ws.cell(r, col_idx).value or ""))
-                        for r in range(2, row_num_sheet)
-                        if ws.cell(r, col_idx).value
-                    )
-                except ValueError:
-                    content_width = 0
-                max_width = max(max_width, content_width)
-            ws.column_dimensions[get_column_letter(col_idx)].width = max_width
-
-    print("Creating Master INDEX sheet...")
-    idx_ws = wb.create_sheet(title="INDEX", index=0)
-    for col_idx, (_, header) in enumerate(INDEX_COLUMNS, start=1):
-        idx_ws.cell(row=1, column=col_idx, value=header)
-
-    master_index.sort(key=lambda x: x["cve_id"], reverse=True)
-
-    total_rows = len(master_index) + 1  # +1 for header row
-    for row_idx, entry in enumerate(master_index, start=2):
-        for col_idx, (key, _) in enumerate(INDEX_COLUMNS, start=1):
-            idx_ws.cell(row=row_idx, column=col_idx, value=entry.get(key, ""))
-
-    for col_idx, (_, header) in enumerate(INDEX_COLUMNS, start=1):
-        max_width = max(len(header), 15)
-        # Account for content length
-        try:
-            content_width = max(
-                len(str(idx_ws.cell(r, col_idx).value or ""))
-                for r in range(2, total_rows)
-                if idx_ws.cell(r, col_idx).value and str(idx_ws.cell(r, col_idx).value)
-            )
-        except ValueError:
-            content_width = 0
-        idx_ws.column_dimensions[get_column_letter(col_idx)].width = max(
-            max_width, content_width
+        write_year_sheet(
+            wb, year, load_vulnerabilities(json_path), master_index, seen_cves
         )
 
+    print("Creating Master INDEX sheet...")
+    write_index_sheet(wb, master_index)
+
     output_file = Path(output_file)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
     wb.save(output_file)
     print(f"Workbook saved with INDEX to {output_file}")
     return output_file

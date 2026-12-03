@@ -1,0 +1,31 @@
+# Tool configuration for the NIST NVD CVE 2.0 Convertor pipeline.
+# Runtime deps live in requirements.txt; dev deps in requirements-dev.txt.
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "UP",  # pyupgrade
+    "RUF", # ruff-specific
+]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["download_nvd.py", "json_to_xlsx.py", "utils.py", "validate_xlsx.py", "run_pipeline.py"]
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

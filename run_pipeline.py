@@ -12,21 +12,26 @@ import sys
 from pathlib import Path
 
 
-def run_command(command: str, description: str) -> bool:
-    """Utility to run a command and report status."""
+def run_command(script_path: Path, description: str) -> bool:
+    """Run a pipeline stage script and report status."""
     print(f"\n{'=' * 60}")
     print(f"STEP: {description}")
     print(f"{'=' * 60}")
 
     try:
-        # Use sys.executable to ensure we use the same python interpreter
-        subprocess.run([sys.executable, command], check=True)
+        # Use sys.executable to ensure we use the same python interpreter,
+        # and an absolute path so the pipeline works from any cwd.
+        subprocess.run(
+            [sys.executable, str(script_path)],
+            check=True,
+            cwd=str(script_path.parent),
+        )
         return True
     except subprocess.CalledProcessError as e:
         print(f"\n❌ FAILED: {description} (Exit code: {e.returncode})")
         return False
-    except Exception as e:
-        print(f"\n❌ ERROR: Unexpected error during {description}: {e}")
+    except OSError as e:
+        print(f"\n❌ ERROR: Could not launch {description}: {e}")
         return False
 
 
@@ -53,7 +58,7 @@ def main() -> int:
             print(f"❌ ERROR: Could not find {script} in {project_root}")
             return 1
 
-        success = run_command(script, description)
+        success = run_command(script_path, description)
         if not success:
             print(f"\n🛑 Pipeline halted due to error in {script}.")
             return 1
