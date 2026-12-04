@@ -2,7 +2,7 @@
 NVD CVE JSON to XLSX Converter
 -------------------------------
 Processes a collection of NVD CVE 2.0 JSON files and compiles them into
-a single, highly-structured Excel workbook with annual sheets and a master index. 
+a single, highly-structured Excel workbook with annual sheets and a master index.
 
 Features:
 - Annual sheets (2002-present) for detailed CVE data
