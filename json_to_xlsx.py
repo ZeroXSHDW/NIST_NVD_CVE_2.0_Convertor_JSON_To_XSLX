@@ -2,7 +2,7 @@
 NVD CVE JSON to XLSX Converter
 -------------------------------
 Processes a collection of NVD CVE 2.0 JSON files and compiles them into
-a single, highly-structured Excel workbook with annual sheets and a master index.
+a single, highly-structured Excel workbook with annual sheets and a master index. 
 
 Features:
 - Annual sheets (2002-present) for detailed CVE data
@@ -17,6 +17,11 @@ Output Format:
 - Numeric values (baseScore) are stored as Excel numbers for sorting/filtering
 - Text fields are normalized (line endings, None handling)
 - INDEX is sorted by CVE ID in reverse order (Z-A) for quick access
+
+Usage:
+    python json_to_xlsx.py
+
+Output files are written to the 'output/' directory.
 """
 
 from __future__ import annotations
@@ -36,8 +41,10 @@ from utils import (
 )
 
 # --- Configuration ---
-DATA_DIR: Path = Path(__file__).parent / "nvd_data"
-OUTPUT_FILE: Path = Path(__file__).parent / "NIST_CVE_Compiled.xlsx"
+PROJECT_ROOT: Path = Path(__file__).parent
+DATA_DIR: Path = PROJECT_ROOT / "nvd_data"
+OUTPUT_DIR: Path = PROJECT_ROOT / "output"
+OUTPUT_FILE: Path = OUTPUT_DIR / "NIST_CVE_Compiled.xlsx"
 
 SUMMARY_MAX_LEN = 200
 TRUNCATION_SUFFIX = "..."

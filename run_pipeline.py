@@ -3,6 +3,14 @@ NIST CVE Data Pipeline Orchestrator
 -------------------------------------
 A master controller script that sequentially runs the download,
 conversion, and validation stages of the NIST CVE Data Repository.
+
+Usage:
+    python run_pipeline.py
+
+This will:
+1. Download/Extract NVD JSON feeds to nvd_data/
+2. Convert JSON to XLSX in output/NIST_CVE_Compiled.xlsx
+3. Validate the generated workbook
 """
 
 from __future__ import annotations
@@ -40,9 +48,9 @@ def main() -> int:
     Main orchestrator for the NIST CVE Data Pipeline.
 
     Steps:
-    1. Download/Extract
-    2. Convert to XLSX
-    3. Validate
+        1. Download/Extract NVD data feeds
+        2. Convert JSON to XLSX format
+        3. Validate XLSX data integrity
     """
     project_root = Path(__file__).parent
 
@@ -66,7 +74,7 @@ def main() -> int:
     print(f"\n{'=' * 60}")
     print("✅ FULL PIPELINE COMPLETED SUCCESSFULLY!")
     print(f"{'=' * 60}")
-    print("Final Output: NIST_CVE_Compiled.xlsx is ready for use.")
+    print("Final Output: output/NIST_CVE_Compiled.xlsx is ready for use.")
     return 0
 
 

@@ -11,6 +11,11 @@ Features:
 - Atomic downloads (partial files never linger under the final name).
 - Download size cap and ZIP slip / zip-bomb protection during extraction.
 - Feed links restricted to HTTPS on the official NVD host.
+
+Usage:
+    python download_nvd.py
+
+Downloads data to 'nvd_data/' directory.
 """
 
 from __future__ import annotations
@@ -24,12 +29,13 @@ import requests
 from bs4 import BeautifulSoup
 
 # --- Configuration ---
+PROJECT_ROOT: Path = Path(__file__).parent
 BASE_URL = "https://nvd.nist.gov"
 FEEDS_URL = f"{BASE_URL}/vuln/data-feeds"
 # Feed ZIPs are only ever hosted here; reject anything else found on the page
 # so a compromised/injected feeds page cannot redirect downloads elsewhere.
 ALLOWED_FEED_HOSTS = {"nvd.nist.gov"}
-TARGET_DIR = Path(__file__).parent / "nvd_data"
+TARGET_DIR: Path = PROJECT_ROOT / "nvd_data"
 USER_AGENT = (
     "NIST-NVD-CVE-2.0-Converter/1.0 "
     "(+https://github.com/ZeroXSHDW/NIST_NVD_CVE_2.0_Convertor_JSON_To_XSLX; "

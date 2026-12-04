@@ -29,3 +29,10 @@ warn_unused_ignores = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.coverage.run]
+source = ["download_nvd", "json_to_xlsx", "utils", "validate_xlsx", "run_pipeline"]
+branch = true
+
+[tool.coverage.paths]
+source = ["tests"]

@@ -1,6 +1,6 @@
 """
 NIST CVE Data Integrity Validator
----------------------------------
+-----------------------------------
 Verifies the generated XLSX workbook against the source JSON files to
 ensure 100% data accuracy and consistency.
 
@@ -9,6 +9,12 @@ Checks performed per yearly feed:
 - Every CVE in the JSON is present in the workbook (reverse coverage)
 - No duplicate CVE rows in the workbook
 - A sheet exists for each yearly feed
+
+Usage:
+    python validate_xlsx.py
+
+Validates the workbook at 'output/NIST_CVE_Compiled.xlsx' against JSON feeds
+in 'nvd_data/'.
 """
 
 from __future__ import annotations
@@ -22,8 +28,10 @@ from utils import COLUMNS, feed_year, load_vulnerabilities, normalize
 from utils import extract_entry as extract_entry_core
 
 # --- Configuration ---
-DATA_DIR = Path(__file__).parent / "nvd_data"
-XLSX_PATH = Path(__file__).parent / "NIST_CVE_Compiled.xlsx"
+PROJECT_ROOT: Path = Path(__file__).parent
+DATA_DIR: Path = PROJECT_ROOT / "nvd_data"
+OUTPUT_DIR: Path = PROJECT_ROOT / "output"
+XLSX_PATH: Path = OUTPUT_DIR / "NIST_CVE_Compiled.xlsx"
 
 
 def extract_entry(cve_entry: dict[str, Any]) -> dict[str, str]:

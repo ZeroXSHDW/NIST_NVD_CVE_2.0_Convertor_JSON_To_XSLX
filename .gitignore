@@ -1,5 +1,6 @@
 # Downloaded NVD feeds and generated workbooks
 nvd_data/
+output/
 *.xlsx
 *.xls
 
@@ -12,9 +13,29 @@ venv/
 .env
 .env.*
 
-# OS / editor
+# Test artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+*.cover
+
+# Type checking
+.mypy_cache/
+.ruff_cache/
+
+# IDE / editor
 .DS_Store
 *.swp
 *~
 .idea/
 .vscode/
+.code/
+
+# Part files (atomic download temp files)
+*.part
+
+# Build / distribution
+dist/
+build/
+*.egg-info/
+.eggs/
