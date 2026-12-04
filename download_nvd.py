@@ -9,7 +9,8 @@ Features:
 - Always fetch 'modified' and 'recent' feeds for latest updates.
 - Robust error handling with a descriptive User-Agent.
 - Atomic downloads (partial files never linger under the final name).
-- ZIP slip and zip-bomb protection during extraction.
+- Download size cap and ZIP slip / zip-bomb protection during extraction.
+- Feed links restricted to HTTPS on the official NVD host.
 """
 
 from __future__ import annotations
@@ -25,6 +26,9 @@ from bs4 import BeautifulSoup
 # --- Configuration ---
 BASE_URL = "https://nvd.nist.gov"
 FEEDS_URL = f"{BASE_URL}/vuln/data-feeds"
+# Feed ZIPs are only ever hosted here; reject anything else found on the page
+# so a compromised/injected feeds page cannot redirect downloads elsewhere.
+ALLOWED_FEED_HOSTS = {"nvd.nist.gov"}
 TARGET_DIR = Path(__file__).parent / "nvd_data"
 USER_AGENT = (
     "NIST-NVD-CVE-2.0-Converter/1.0 "
@@ -38,6 +42,9 @@ DOWNLOAD_CHUNK_SIZE = 8192
 # Safety limit on total uncompressed ZIP content to blunt zip bombs.
 # Real NVD yearly feeds stay far below this.
 MAX_UNCOMPRESSED_BYTES = 10 * 1024**3  # 10 GiB
+# Safety limit on the compressed download itself so a hostile feed link
+# cannot exhaust disk space with an endless/huge response body.
+MAX_DOWNLOAD_BYTES = 10 * 1024**3  # 10 GiB
 
 
 def zip_filename(url: str) -> str:
@@ -46,7 +53,11 @@ def zip_filename(url: str) -> str:
 
 
 def collect_feed_links(html: str, base_url: str = BASE_URL) -> list[str]:
-    """Parse feed page HTML and return unique CVE 2.0 JSON ZIP URLs."""
+    """Parse feed page HTML and return unique CVE 2.0 JSON ZIP URLs.
+
+    Only HTTPS links on an allow-listed NVD host are returned; relative and
+    protocol-relative URLs are resolved against the official base URL.
+    """
     if not html or not html.strip():
         return []
 
@@ -63,6 +74,10 @@ def collect_feed_links(html: str, base_url: str = BASE_URL) -> list[str]:
             href = f"https:{href}"
         elif not href.startswith(("http://", "https://")):
             href = f"{base_url.rstrip('/')}/{href.lstrip('/')}"
+        # Defense-in-depth: never follow plain HTTP or off-host mirrors.
+        parts = urlsplit(href)
+        if parts.scheme != "https" or parts.netloc.lower() not in ALLOWED_FEED_HOSTS:
+            continue
         links.append(href)
     return sorted(set(links))
 
@@ -118,12 +133,18 @@ def extract_zip_safely(
         return False
 
 
-def download_feed(url: str, zip_path: Path, headers: dict[str, str]) -> bool:
+def download_feed(
+    url: str,
+    zip_path: Path,
+    headers: dict[str, str],
+    max_download_bytes: int = MAX_DOWNLOAD_BYTES,
+) -> bool:
     """Stream-download `url` to `zip_path` atomically. True on success.
 
     The file is written to a `.part` sibling and moved into place only after a
     complete download, so an interrupted run never leaves a truncated file
-    under the final name.
+    under the final name. Downloads larger than `max_download_bytes` are
+    aborted to blunt disk-exhaustion attacks.
 
     Raises OSError if the destination is unavailable (e.g., permission error).
     Catches requests.RequestException for download-level errors.
@@ -132,10 +153,19 @@ def download_feed(url: str, zip_path: Path, headers: dict[str, str]) -> bool:
     try:
         with requests.get(url, headers=headers, stream=True, timeout=REQUEST_TIMEOUT) as r:
             r.raise_for_status()
+            total_written = 0
             with open(part_path, "wb") as f:
                 for chunk in r.iter_content(chunk_size=DOWNLOAD_CHUNK_SIZE):
-                    if chunk:
-                        f.write(chunk)
+                    if not chunk:
+                        continue
+                    total_written += len(chunk)
+                    if total_written > max_download_bytes:
+                        print(
+                            f"Failed! Error: download exceeds safety cap "
+                            f"({max_download_bytes} bytes): {url}"
+                        )
+                        return False
+                    f.write(chunk)
         os.replace(part_path, zip_path)
         return True
     except requests.RequestException as exc:

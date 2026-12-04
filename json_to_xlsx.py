@@ -10,6 +10,8 @@ Features:
 - Proper handling of CVSS v2/v3/v4 metrics with Primary/Secondary preferences
 - Tolerance for missing or malformed data
 - Duplicate CVE IDs are skipped (first occurrence wins)
+- Feed-supplied strings starting with '=' are stored as text, never formulas
+  (prevents Excel formula injection from CVE data)
 
 Output Format:
 - Numeric values (baseScore) are stored as Excel numbers for sorting/filtering
@@ -42,6 +44,21 @@ TRUNCATION_SUFFIX = "..."
 MIN_COL_WIDTH = 15
 # Excel clamps column widths at 255 characters; keep sheets readable and safe.
 MAX_COL_WIDTH = 100
+
+
+def append_text_row(ws: Any, row: list[Any]) -> None:
+    """Append a row, coercing '='-prefixed strings to text cells.
+
+    openpyxl stores strings starting with '=' as formulas. Feed data such as
+    CVE descriptions is third-party content, so a description beginning with
+    '=' would otherwise become a live Excel formula when the workbook is
+    opened (CWE-1236 formula injection). Forcing the cell data type to 's'
+    preserves the exact string as text.
+    """
+    ws.append(row)
+    for cell in ws[ws.max_row]:
+        if cell.data_type == "f":
+            cell.data_type = "s"
 
 
 def truncate_summary(description: str, max_len: int = SUMMARY_MAX_LEN) -> str:
@@ -97,7 +114,7 @@ def write_year_sheet(
             seen_cves.add(cve_id)
 
         row = [extracted.get(key, "") for key, _ in COLUMNS]
-        ws.append(row)
+        append_text_row(ws, row)
         for col_idx, value in enumerate(row):
             content_widths[col_idx] = max(content_widths[col_idx], len(str(value)))
 
@@ -126,7 +143,7 @@ def write_index_sheet(wb: Workbook, master_index: list[dict[str, Any]]) -> None:
     master_index.sort(key=lambda entry: entry["cve_id"], reverse=True)
     for entry in master_index:
         row = [entry.get(key, "") for key, _ in INDEX_COLUMNS]
-        idx_ws.append(row)
+        append_text_row(idx_ws, row)
         for col_idx, value in enumerate(row):
             content_widths[col_idx] = max(content_widths[col_idx], len(str(value)))
 
