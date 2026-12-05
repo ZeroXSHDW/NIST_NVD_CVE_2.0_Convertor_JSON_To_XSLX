@@ -70,7 +70,7 @@ def build_json_lookup(json_path: Path) -> dict[str, dict[str, str]]:
         if not cve_id:
             continue
         if cve_id in seen:
-            print(f"Warning: duplicate CVE ID {cve_id} in {json_path.name}; keeping first occurrence")
+            print(f"Warning: duplicate CVE ID {cve_id} kept from {json_path.stem}")
             continue
         seen.add(cve_id)
         lookup[cve_id] = extract_entry(cve)
