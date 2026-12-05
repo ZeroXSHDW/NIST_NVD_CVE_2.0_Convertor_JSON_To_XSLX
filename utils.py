@@ -80,7 +80,12 @@ def clean_text(text: str | bytes | None) -> str:
         'hello'
     """
     if isinstance(text, bytes):
-        return text.decode("utf-8", errors="replace")
+        return (
+            text.decode("utf-8", errors="replace")
+            .replace("\r\n", "\n")
+            .replace("\n\r", "\n")
+            .replace("\r", "\n")
+        )
     if not isinstance(text, str):
         # bool is a subclass of int in Python; map True -> "True", False -> "False"
         # via str() to avoid the int-branch confusion in normalize(), but here we

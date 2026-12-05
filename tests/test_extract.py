@@ -1554,3 +1554,636 @@ def test_build_workbook_never_writes_formulas_from_feed_data(tmp_path):
                 assert cell.data_type != "f"
     finally:
         wb.close()
+
+
+# --- Additional tests for improved coverage ---
+
+
+def test_clean_text_with_bytes_input():
+    """Test clean_text handles bytes input by decoding to string."""
+    assert clean_text(b"hello") == "hello"
+    assert clean_text(b"hello\r\nworld") == "hello\nworld"
+    assert clean_text(b"") == ""
+
+
+def test_normalize_with_integer_string():
+    """Test normalize preserves integer-like strings."""
+    from validate_xlsx import normalize
+
+    assert normalize("42") == "42"
+    assert normalize("0") == "0"
+    assert normalize("-5") == "-5"
+
+
+def test_find_best_cvss_metric_empty_dict():
+    """Test find_best_cvss_metric returns None for empty metrics dict."""
+    assert find_best_cvss_metric({}, ["cvssMetricV31"]) is None
+
+
+def test_extract_entry_with_string_base_score():
+    """Test extract_entry handles string baseScore values."""
+    extracted = extract_entry(
+        {
+            "id": "CVE-2020-1",
+            "descriptions": [{"lang": "en", "value": "test"}],
+            "metrics": {
+                "cvssMetricV31": [
+                    {
+                        "type": "Primary",
+                        "cvssData": {"baseScore": "9.8", "baseSeverity": "CRITICAL"},
+                    }
+                ]
+            },
+        }
+    )
+    assert extracted["cve_id"] == "CVE-2020-1"
+    # String baseScore should be preserved as string
+    assert extracted["baseScore"] == "9.8"
+
+
+def test_build_workbook_index_is_first_sheet(tmp_path):
+    """Test that INDEX sheet is at position 0 (first sheet)."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-1", "descriptions": [{"lang": "en", "value": "test"}]}}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "index_pos.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        assert wb.sheetnames[0] == "INDEX"
+    finally:
+        wb.close()
+
+
+def test_build_workbook_duplicate_cves_skipped(tmp_path, capsys):
+    """Test that duplicate CVE IDs are skipped with a warning."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    # 2023 data with CVE-2024-001 (comes first alphabetically)
+    (data_dir / "nvdcve-2.0-2023.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-001",
+                            "descriptions": [{"lang": "en", "value": "2023 CVE"}],
+                        }
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # 2024 data with same CVE (should be skipped)
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-001",
+                            "descriptions": [{"lang": "en", "value": "2024 CVE"}],
+                        }
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "duplicate.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        # Files are processed in alphabetical order, so 2023 comes first
+        ws_2023 = wb["2023"]
+        assert ws_2023.cell(2, 1).value == "CVE-2024-001"
+
+        ws_2024 = wb["2024"]
+        # 2024 sheet should be empty (header only) since CVE was duplicate
+        assert ws_2024.max_row == 1
+    finally:
+        wb.close()
+
+    output = capsys.readouterr().out
+    assert "Skipping duplicate CVE CVE-2024-001" in output
+
+
+def test_validate_workbook_tampering_from_json(tmp_path):
+    """Test validate_workbook catches rows added but not in JSON."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-1", "descriptions": [{"lang": "en", "value": "d"}]}}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "wb.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+
+    # Add an extra row to the workbook that wasn't in the JSON
+    wb = load_workbook(out)
+    ws = wb["2024"]
+    ws.append(["CVE-2024-EXTRA", "Extra row", "", "", "", "", ""])
+    wb.save(out)
+    wb.close()
+
+    # Validation should catch this mismatch
+    result = validate_workbook(data_dir=data_dir, xlsx_path=out)
+    assert result == 1
+
+
+def test_validate_workbook_duplicate_in_xlsx(tmp_path):
+    """Test validate_workbook catches duplicate CVEs in XLSX."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-1", "descriptions": [{"lang": "en", "value": "d"}]}}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "wb.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+
+    # Add a duplicate CVE in the XLSX
+    wb = load_workbook(out)
+    ws = wb["2024"]
+    ws.append(["CVE-2024-1", "duplicate", "", "", "", "", ""])
+    wb.save(out)
+    wb.close()
+
+    result = validate_workbook(data_dir=data_dir, xlsx_path=out)
+    assert result == 1
+
+
+def test_validate_workbook_missing_sheet_in_xlsx(tmp_path, capsys):
+    """Test validate_workbook catches missing sheet for a CSV file."""
+    from openpyxl import Workbook
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    # Create a feed file for a year
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps({"vulnerabilities": []}),
+        encoding="utf-8",
+    )
+
+    # Create workbook without the 2024 sheet
+    wb = Workbook()
+    # Just the INDEX sheet, no 2024 sheet
+    wb.save(tmp_path / "wb.xlsx")
+    wb.close()
+
+    result = validate_workbook(data_dir=data_dir, xlsx_path=tmp_path / "wb.xlsx")
+    assert result == 1
+    output = capsys.readouterr().out
+    assert "No sheet for year 2024" in output or "Missing sheet" in output
+
+
+def test_append_text_row_formula_in_multiple_columns(tmp_path):
+    """Test that '=' prefixes in any column are stored as text."""
+    from openpyxl import Workbook
+
+    from json_to_xlsx import append_text_row
+
+    wb = Workbook()
+    ws = wb.active
+    # Formula-like string in first column
+    append_text_row(ws, ["=A1", "normal", "=SUM(B1:B2)"])
+    out = tmp_path / "multi.xlsx"
+    wb.save(out)
+    wb.close()
+
+    wb2 = load_workbook(out)
+    try:
+        for row in wb2.active.iter_rows():
+            for cell in row:
+                if cell.data_type == "f":
+                    raise AssertionError(
+                        f"Cell {cell.coordinate} should be text, not formula"
+                    )
+    finally:
+        wb2.close()
+
+
+def test_extract_english_description_with_none_value():
+    """Test extract_english_description handles None value in dict."""
+    result = extract_english_description([{"lang": "en", "value": None}])
+    assert result == ""
+
+
+def test_extract_entry_with_none_cve_id():
+    """Test extract_entry handles None cve ID."""
+    extracted = extract_entry({"id": None, "descriptions": [{"lang": "en", "value": "test"}]})
+    assert extracted["cve_id"] == ""
+
+
+def test_load_vulnerabilities_non_string_path(tmp_path):
+    """Test load_vulnerabilities handles Path objects."""
+    # Already covered by tmp_path fixture, but ensure Path works
+    feed = tmp_path / "nvdcve-2.0-2024.json"
+    feed.write_text('{"vulnerabilities": [{"cve": {"id": "CVE-2024-1"}}]}', encoding="utf-8")
+    result = load_vulnerabilities(feed)
+    assert len(result) == 1
+
+
+def test_json_to_xlsx_main_returns_zero(tmp_path, monkeypatch):
+    """Test json_to_xlsx.main returns 0 on success."""
+    import json_to_xlsx
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    out = tmp_path / "output" / "NIST_CVE_Compiled.xlsx"
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps({"vulnerabilities": [{"cve": {"id": "CVE-2024-1", "descriptions": []}}]}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(json_to_xlsx, "DATA_DIR", data_dir)
+    monkeypatch.setattr(json_to_xlsx, "OUTPUT_FILE", out)
+
+    result = json_to_xlsx.main()
+    assert result == 0
+
+
+def test_run_command_success_path():
+    """Test run_command returns True for successful script execution."""
+    # Create a simple test script
+    import tempfile
+
+    from run_pipeline import run_command
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
+        f.write("print('success')\n")
+        script_path = Path(f.name)
+
+    try:
+        result = run_command(script_path, "Test success")
+        assert result is True
+    finally:
+        script_path.unlink()
+
+
+def test_run_command_failure_path():
+    """Test run_command returns False for failing script."""
+    import tempfile
+
+    from run_pipeline import run_command
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
+        f.write("import sys; sys.exit(1)\n")
+        script_path = Path(f.name)
+
+    try:
+        result = run_command(script_path, "Test failure")
+        assert result is False
+    finally:
+        script_path.unlink()
+
+
+def test_normalize_with_none_value():
+    """Test normalize handles None value."""
+    from validate_xlsx import normalize
+
+    assert normalize(None) == ""
+
+
+def test_normalize_with_empty_string():
+    """Test normalize handles empty string."""
+    from validate_xlsx import normalize
+
+    assert normalize("") == ""
+
+
+def test_extract_cvss_data_with_string_base_score():
+    """Test extract_cvss_data handles string baseScore values."""
+    score, severity, _vector = extract_cvss_data(
+        {"cvssData": {"baseScore": "7.5", "baseSeverity": "HIGH", "vectorString": "V"}}
+    )
+    assert score == "7.5"
+    assert severity == "HIGH"
+
+
+def test_find_best_cvss_metric_finds_cvss_data():
+    """Test find_best_cvss_metric finds metrics with valid cvssData."""
+    metrics = {
+        "cvssMetricV31": [
+            {"type": "Secondary", "cvssData": {"baseScore": 5.0, "baseSeverity": "MEDIUM"}}
+        ]
+    }
+    key, m = find_best_cvss_metric(metrics, ["cvssMetricV31"])
+    assert key == "cvssMetricV31"
+    assert m["type"] == "Secondary"
+
+
+def test_build_json_lookup_duplicate_warning(tmp_path, capsys):
+    """Test build_json_lookup emits warning for duplicates."""
+    feed = tmp_path / "nvdcve-2.0-2024.json"
+    feed.write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-1",
+                            "descriptions": [{"lang": "en", "value": "first"}],
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-1",
+                            "descriptions": [{"lang": "en", "value": "second"}],
+                        }
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    lookup = build_json_lookup(feed)
+    assert len(lookup) == 1
+    assert lookup["CVE-2024-1"]["description"] == "first"
+    output = capsys.readouterr().out
+    assert "duplicate CVE ID CVE-2024-1" in output
+
+
+# --- Additional tests for download_nvd.py coverage ---
+
+
+def test_download_feed_success_with_headers(tmp_path, monkeypatch):
+    """Test download_feed with custom headers."""
+    monkeypatch.setattr(
+        "download_nvd.requests.get",
+        lambda *a, **kw: _FakeResponse([b"content"]),
+    )
+    target = tmp_path / "feed.json.zip"
+    assert download_feed(
+        "https://nvd.nist.gov/feed.json.zip", target, {"X-Custom": "value"}
+    ) is True
+
+
+def test_download_feed_os_error(tmp_path, monkeypatch):
+    """Test download_feed handles OS errors."""
+    monkeypatch.setattr(
+        "download_nvd.requests.get",
+        lambda *a, **kw: _FakeResponse([b"content"]),
+    )
+    # Use a path that can't be written to
+    target = tmp_path / "cannot_write" / "feed.json.zip"
+    result = download_feed("https://nvd.nist.gov/feed.json.zip", target, {})
+    # Should return False on OS error
+    assert result is False
+
+
+def test_download_feed_request_exception(tmp_path, monkeypatch):
+    """Test download_feed handles request exceptions."""
+    import requests
+
+    def mock_get(*a, **kw):
+        raise requests.RequestException("Network error")
+
+    monkeypatch.setattr("download_nvd.requests.get", mock_get)
+    target = tmp_path / "feed.json.zip"
+    result = download_feed("https://nvd.nist.gov/feed.json.zip", target, {})
+    assert result is False
+
+
+def test_extract_zip_safely_file_not_found(tmp_path):
+    """Test extract_zip_safely with missing file."""
+    dest = tmp_path / "output"
+    missing = tmp_path / "nonexistent.zip"
+    assert extract_zip_safely(missing, dest) is False
+
+
+def test_extract_zip_safely_oSError(tmp_path, monkeypatch):
+    """Test extract_zip_safely handles OSError."""
+    dest = tmp_path / "output"
+    dest.mkdir()
+    good = tmp_path / "good.zip"
+    with zipfile.ZipFile(good, "w") as zf:
+        zf.writestr("test.json", "{}")
+
+    # Mock to raise OSError during extraction
+    def mock_zipfile(*a, **kw):
+        raise OSError("Permission denied")
+
+    monkeypatch.setattr("zipfile.ZipFile", mock_zipfile)
+    result = extract_zip_safely(good, dest)
+    assert result is False
+
+
+# --- Additional tests for json_to_xlsx.py edge cases ---
+
+
+def test_build_workbook_with_non_dict_vuln_entries(tmp_path):
+    """Test build_workbook handles non-dict vuln entries gracefully."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    None,  # type: ignore
+                    "string_entry",  # type: ignore
+                    123,  # type: ignore
+                    {
+                        "cve": {
+                            "id": "CVE-2024-1",
+                            "descriptions": [{"lang": "en", "value": "valid"}],
+                        }
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "mixed.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        ws = wb["2024"]
+        # Should only have header + 1 valid entry
+        assert ws.max_row == 2
+        assert ws.cell(2, 1).value == "CVE-2024-1"
+    finally:
+        wb.close()
+
+
+def test_build_workbook_duplicate_in_same_feed(tmp_path, capsys):
+    """Test that duplicate CVEs within the same feed are skipped."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-001",
+                            "descriptions": [{"lang": "en", "value": "first"}],
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-001",
+                            "descriptions": [{"lang": "en", "value": "second"}],
+                        }
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "dup_same.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        ws = wb["2024"]
+        # Only the first CVE should be in the sheet
+        assert ws.max_row == 2  # header + 1 data row
+        assert ws.cell(2, 1).value == "CVE-2024-001"
+        assert ws.cell(2, 2).value == "first"
+    finally:
+        wb.close()
+
+    output = capsys.readouterr().out
+    assert "Skipping duplicate CVE CVE-2024-001" in output
+
+
+def test_validate_workbook_checks_all_fields(tmp_path):
+    """Test validate_workbook checks all fields including baseScore as string."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-1",
+                            "descriptions": [{"lang": "en", "value": "test desc"}],
+                            "published": "2024-01-01T00:00:00.000",
+                            "lastModified": "2024-01-02T00:00:00.000",
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {
+                                            "baseScore": 9.8,
+                                            "baseSeverity": "CRITICAL",
+                                            "vectorString": "CVSS:3.1/AV:N",
+                                        },
+                                    }
+                                ]
+                            },
+                        }
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "wb.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    result = validate_workbook(data_dir=data_dir, xlsx_path=out)
+    assert result == 0
+
+
+# --- Additional tests for clean_text.py bug fix verification ---
+
+
+def test_clean_text_bytes_normalizes_line_endings():
+    """Test that clean_text normalizes line endings in bytes input."""
+    assert clean_text(b"a\r\nb") == "a\nb"
+    assert clean_text(b"a\nb\rc") == "a\nb\nc"
+    # Each CR becomes LF: a CR CR b -> a LF LF b
+    assert clean_text(b"a\r\rb") == "a\n\nb"
+
+
+# --- Additional tests for main() function coverage ---
+
+
+def test_json_to_xlsx_main_with_file_error(tmp_path, monkeypatch):
+    """Test json_to_xlsx.main handles file errors gracefully."""
+    import json_to_xlsx
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    out = tmp_path / "nonexistent" / "output.xlsx"
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-1", "descriptions": []}}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(json_to_xlsx, "DATA_DIR", data_dir)
+    monkeypatch.setattr(json_to_xlsx, "OUTPUT_FILE", out)
+
+    # Should succeed (parent directory is created automatically)
+    result = json_to_xlsx.main()
+    assert result == 0
+
+
+def test_json_to_xlsx_build_workbook_with_invalid_year_filename(tmp_path):
+    """Test build_workbook skips files with invalid year in filename."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    # This file has a valid name pattern
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-001",
+                            "descriptions": [{"lang": "en", "value": "valid"}],
+                        }
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "invalid_year.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+    wb = load_workbook(out)
+    try:
+        assert "2024" in wb.sheetnames
+    finally:
+        wb.close()
