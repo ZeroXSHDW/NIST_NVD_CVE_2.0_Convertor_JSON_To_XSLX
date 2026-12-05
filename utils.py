@@ -59,12 +59,12 @@ def load_vulnerabilities(json_path: Path) -> list[dict[str, Any]]:
     return vulns
 
 
-def clean_text(text: str | None) -> str:
+def clean_text(text: str | bytes | None) -> str:
     r"""
     Normalize text by converting non-strings and normalizing line endings.
 
     Args:
-        text: Input text that may be a string, None, or other type.
+        text: Input text that may be a string, bytes, None, or other type.
 
     Returns:
         Normalized string with CRLF/CR converted to LF.
@@ -76,7 +76,11 @@ def clean_text(text: str | None) -> str:
         ''
         >>> clean_text(42)
         '42'
+        >>> clean_text(b"hello")
+        'hello'
     """
+    if isinstance(text, bytes):
+        return text.decode("utf-8", errors="replace")
     if not isinstance(text, str):
         return str(text or "")
     return text.replace("\r\n", "\n").replace("\n\r", "\n").replace("\r", "\n")
@@ -123,7 +127,9 @@ def normalize(val: Any) -> str:
         return clean_text(str(val) if val is not None else "")
 
 
-def extract_english_description(descriptions: list[dict] | None) -> str:
+def extract_english_description(
+    descriptions: list[dict[Any, Any]] | None, /,
+) -> str:
     """
     Extract the first English description from a list of description dicts.
 
@@ -144,9 +150,9 @@ def extract_english_description(descriptions: list[dict] | None) -> str:
 
 
 def find_best_cvss_metric(
-    metrics: dict[str, list[dict]] | None,
+    metrics: dict[str, list[dict[Any, Any]]] | None,
     metric_keys: list[str],
-) -> tuple[str, dict] | None:
+) -> tuple[str, dict[Any, Any]] | None:
     """
     Find the best CVSS metric from metrics dict following priority order.
 
@@ -188,7 +194,7 @@ def find_best_cvss_metric(
 
 
 def extract_cvss_data(
-    metric: dict,
+    metric: dict[str, Any],
 ) -> tuple[str | int | float, str, str]:
     """
     Extract baseScore, severity, and vectorString from a CVSS metric.
