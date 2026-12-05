@@ -53,8 +53,13 @@ def extract_entry(cve_entry: dict[str, Any]) -> dict[str, str]:
 
 
 def build_json_lookup(json_path: Path) -> dict[str, dict[str, str]]:
-    """Load a feed and map CVE ID -> normalized extracted fields."""
+    """Load a feed and map CVE ID -> normalized extracted fields.
+
+    If multiple entries share the same CVE ID, only the first is kept and
+    a warning is emitted; this prevents silent data loss from overwriting.
+    """
     lookup: dict[str, dict[str, str]] = {}
+    seen: set[str] = set()
     for vuln in load_vulnerabilities(json_path):
         if not isinstance(vuln, dict):
             continue
@@ -64,6 +69,10 @@ def build_json_lookup(json_path: Path) -> dict[str, dict[str, str]]:
         cve_id = str(cve.get("id") or "")
         if not cve_id:
             continue
+        if cve_id in seen:
+            print(f"Warning: duplicate CVE ID {cve_id} in {json_path.name}; keeping first occurrence")
+            continue
+        seen.add(cve_id)
         lookup[cve_id] = extract_entry(cve)
     return lookup
 

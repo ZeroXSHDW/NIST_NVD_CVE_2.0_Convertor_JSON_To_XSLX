@@ -82,6 +82,9 @@ def clean_text(text: str | bytes | None) -> str:
     if isinstance(text, bytes):
         return text.decode("utf-8", errors="replace")
     if not isinstance(text, str):
+        # bool is a subclass of int in Python; map True -> "True", False -> "False"
+        # via str() to avoid the int-branch confusion in normalize(), but here we
+        # want the plain string representation.
         return str(text or "")
     return text.replace("\r\n", "\n").replace("\n\r", "\n").replace("\r", "\n")
 
@@ -93,6 +96,8 @@ def normalize(val: Any) -> str:
     - None and empty string become ""
     - Numeric values become strings (preserving int vs float representation)
     - Non-numeric strings have line endings normalized
+    - bool is handled explicitly before the int branch because Python's
+      bool is a subclass of int; we map it to its string form intentionally.
 
     Args:
         val: Value to normalize (any type)
@@ -102,6 +107,9 @@ def normalize(val: Any) -> str:
     """
     if val is None or val == "":
         return ""
+    # bool must be checked before int because bool is a subclass of int in Python
+    if isinstance(val, bool):
+        return str(val)
     # Normalize numeric values for consistent comparison
     try:
         f = float(val)
@@ -166,7 +174,8 @@ def find_best_cvss_metric(
         metric_keys: Ordered list of metric keys to check (e.g., cvssMetricV40).
 
     Returns:
-        Tuple of (metric_key, metric_dict) or None if no valid metric found.
+        Tuple of (metric_key, metric_dict) or None if no valid metric found
+        (e.g., when ``metrics`` is empty or contains no parseable entries).
     """
     if not isinstance(metrics, dict):
         return None

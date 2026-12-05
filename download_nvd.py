@@ -21,6 +21,7 @@ Downloads data to 'nvd_data/' directory.
 from __future__ import annotations
 
 import os
+import re
 import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -122,11 +123,13 @@ def extract_zip_safely(
                 return False
 
             # Validate all paths before extraction to prevent ZIP slip.
-            dest_dir_resolved = dest_dir.resolve()
+            # Resolve dest_dir to an absolute path once, then check each member
+            # entry's resolved path stays within the destination directory.
+            dest_dir_abs = dest_dir.resolve()
             for name in names:
-                member_path = (dest_dir / name).resolve()
+                member_path = (dest_dir_abs / name).resolve()
                 try:
-                    member_path.relative_to(dest_dir_resolved)
+                    member_path.relative_to(dest_dir_abs)
                 except ValueError:
                     print(f"Warning: ZIP contains path traversal attempt: {name}")
                     return False
@@ -222,7 +225,7 @@ def download_and_extract_feeds() -> bool:
 
         # Always re-download "modified" and "recent" feeds for latest updates.
         # Skip yearly files if both ZIP and JSON exist.
-        is_dynamic = "modified" in zip_name or "recent" in zip_name
+        is_dynamic = bool(re.search(r"(modified|recent)$", zip_name))
         if not is_dynamic and local_zip_path.exists() and local_json_path.exists():
             print(f"✓ Skipping {zip_name} (historical file already exists)")
             success_count += 1

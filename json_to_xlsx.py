@@ -61,9 +61,13 @@ def append_text_row(ws: Any, row: list[Any]) -> None:
     '=' would otherwise become a live Excel formula when the workbook is
     opened (CWE-1236 formula injection). Forcing the cell data type to 's'
     preserves the exact string as text.
+
+    Uses explicit cell referencing instead of iterating ws[ws.max_row] for
+    clarity and to avoid potential issues with worksheet view modes.
     """
     ws.append(row)
-    for cell in ws[ws.max_row]:
+    for col_idx in range(1, len(row) + 1):
+        cell = ws.cell(row=ws.max_row, column=col_idx)
         if cell.data_type == "f":
             cell.data_type = "s"
 
@@ -80,7 +84,12 @@ def fit_column_widths(
     headers: list[str],
     content_widths: list[int],
 ) -> None:
-    """Set column widths from tracked content lengths, clamped to sane bounds."""
+    """Set column widths from tracked content lengths, clamped to sane bounds.
+
+    Note: Widths are calculated based on character count via ``len(str(value))``
+    and do not account for openpyxl's cell line wrapping. Multi-line cell content
+    may appear cramped; adjust manually if wrapping is expected.
+    """
     for col_idx, (header, content_width) in enumerate(
         zip(headers, content_widths, strict=True), start=1
     ):
