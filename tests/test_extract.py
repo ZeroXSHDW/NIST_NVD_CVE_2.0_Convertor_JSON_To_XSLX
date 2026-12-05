@@ -63,7 +63,7 @@ def test_extract_entry_primary_cvss_v31(sample_vulns):
     assert extracted["lastModified"] == "2024-01-16T12:00:00.000"
     assert extracted["baseScore"] == 9.8
     assert extracted["severity"] == "CRITICAL"
-    assert extracted["vectorString"].startswith("CVSS:3.1/")
+    assert str(extracted["vectorString"]).startswith("CVSS:3.1/")
 
 
 def test_extract_entry_falls_back_to_secondary_metric(sample_vulns):
@@ -479,7 +479,7 @@ def test_extract_entry_cvssv40_primary():
     assert extracted["cve_id"] == "CVE-2020-1"
     assert extracted["baseScore"] == 8.8
     assert extracted["severity"] == "CRITICAL"
-    assert extracted["vectorString"].startswith("CVSS:4.0/")
+    assert str(extracted["vectorString"]).startswith("CVSS:4.0/")
 
 
 def test_validate_extract_entry_cvssv40_primary():
@@ -574,7 +574,7 @@ def test_extract_entry_cvssv30_primary():
     assert extracted["cve_id"] == "CVE-2020-1"
     assert extracted["baseScore"] == 5.0
     assert extracted["severity"] == "MEDIUM"
-    assert extracted["vectorString"].startswith("CVSS:3.0/")
+    assert str(extracted["vectorString"]).startswith("CVSS:3.0/")
 
 
 def test_extract_entry_cvss_fallback_no_primary():
@@ -815,7 +815,7 @@ def test_extract_entry_cvssv40_secondary():
     assert extracted["cve_id"] == "CVE-2020-1"
     assert extracted["baseScore"] == 6.5
     assert extracted["severity"] == "MEDIUM"
-    assert extracted["vectorString"].startswith("CVSS:4.0/")
+    assert str(extracted["vectorString"]).startswith("CVSS:4.0/")
 
 
 def test_extract_entry_cvssv40_primary_without_severity():
@@ -1160,6 +1160,7 @@ def test_fit_column_widths_clamped():
 
     wb = Workbook()
     ws = wb.active
+    assert ws is not None  # Workbook always has an active sheet
     fit_column_widths(ws, ["A", "B", "C"], [5, 500, 0])
     # Column A: content 5 < MIN_COL_WIDTH (15) -> clamped to 15
     assert ws.column_dimensions["A"].width == 15
@@ -1240,7 +1241,7 @@ def test_find_best_cvss_metric_priority_order():
         "cvssMetricV2": [{"type": "Primary", "cvssData": {"baseScore": 4.0}}],
     }
     # Primary beats Secondary regardless of version order.
-    key, metric = find_best_cvss_metric(metrics, ["cvssMetricV31", "cvssMetricV2"])
+    key, metric = find_best_cvss_metric(metrics, ["cvssMetricV31", "cvssMetricV2"])  # type: ignore[misc]
     assert key == "cvssMetricV2"
     assert metric["type"] == "Primary"
 
@@ -1249,14 +1250,14 @@ def test_find_best_cvss_metric_priority_order():
         "cvssMetricV2": [{"type": "Secondary", "cvssData": {"baseScore": 4.0}}],
         "cvssMetricV31": [{"type": "Secondary", "cvssData": {"baseScore": 5.0}}],
     }
-    key, _ = find_best_cvss_metric(metrics, ["cvssMetricV31", "cvssMetricV2"])
+    key, _ = find_best_cvss_metric(metrics, ["cvssMetricV31", "cvssMetricV2"])  # type: ignore[misc]
     assert key == "cvssMetricV31"
 
 
 def test_find_best_cvss_metric_severity_fallback():
     """Test find_best_cvss_metric falls back to severity-carrying metric."""
     metrics = {"cvssMetricV31": [{"type": "Secondary", "baseSeverity": "HIGH", "cvssData": None}]}
-    key, metric = find_best_cvss_metric(metrics, ["cvssMetricV31"])
+    key, metric = find_best_cvss_metric(metrics, ["cvssMetricV31"])  # type: ignore[misc]
     assert key == "cvssMetricV31"
     assert metric["baseSeverity"] == "HIGH"
 
@@ -1496,7 +1497,7 @@ def test_append_text_row_stores_formula_like_string_as_text(tmp_path):
 
     wb2 = load_workbook(out)
     try:
-        cell = wb2.active.cell(row=1, column=2)
+        cell = wb2.active.cell(row=1, column=2)  # type: ignore[union-attr]
         assert cell.value == malicious
         assert cell.data_type == "s"
     finally:
@@ -1779,6 +1780,7 @@ def test_append_text_row_formula_in_multiple_columns(tmp_path):
 
     wb2 = load_workbook(out)
     try:
+        assert wb2.active is not None  # loaded workbook always has an active sheet
         for row in wb2.active.iter_rows():
             for cell in row:
                 if cell.data_type == "f":
@@ -1893,7 +1895,9 @@ def test_find_best_cvss_metric_finds_cvss_data():
             {"type": "Secondary", "cvssData": {"baseScore": 5.0, "baseSeverity": "MEDIUM"}}
         ]
     }
-    key, m = find_best_cvss_metric(metrics, ["cvssMetricV31"])
+    result = find_best_cvss_metric(metrics, ["cvssMetricV31"])
+    assert result is not None
+    key, m = result
     assert key == "cvssMetricV31"
     assert m["type"] == "Secondary"
 
@@ -2006,9 +2010,9 @@ def test_build_workbook_with_non_dict_vuln_entries(tmp_path):
         json.dumps(
             {
                 "vulnerabilities": [
-                    None,  # type: ignore
-                    "string_entry",  # type: ignore
-                    123,  # type: ignore
+                    None,
+                    "string_entry",
+                    123,
                     {
                         "cve": {
                             "id": "CVE-2024-1",

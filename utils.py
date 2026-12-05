@@ -59,7 +59,7 @@ def load_vulnerabilities(json_path: Path) -> list[dict[str, Any]]:
     return vulns
 
 
-def clean_text(text: str | bytes | None) -> str:
+def clean_text(text: Any) -> str:
     r"""
     Normalize text by converting non-strings and normalizing line endings.
 
@@ -141,13 +141,13 @@ def normalize(val: Any) -> str:
 
 
 def extract_english_description(
-    descriptions: list[dict[Any, Any]] | None, /,
+    descriptions: Any, /,
 ) -> str:
     """
     Extract the first English description from a list of description dicts.
 
     Args:
-        descriptions: List of dicts with 'lang' and 'value' keys, or None.
+        descriptions: List of dicts with 'lang' and 'value' keys, or None/other.
 
     Returns:
         Cleaned English description, or empty string if none found.
@@ -163,7 +163,7 @@ def extract_english_description(
 
 
 def find_best_cvss_metric(
-    metrics: dict[str, list[dict[Any, Any]]] | None,
+    metrics: Any | None,
     metric_keys: list[str],
 ) -> tuple[str, dict[Any, Any]] | None:
     """
@@ -241,7 +241,7 @@ def extract_cvss_data(
     return base_score, severity, vector
 
 
-def extract_entry(cve_entry: dict[str, Any]) -> dict[str, str | int | float]:
+def extract_entry(cve_entry: dict[str, Any] | None) -> dict[str, str | int | float]:
     """
     Extract relevant fields from a CVE entry dictionary.
 
@@ -278,8 +278,8 @@ def extract_entry(cve_entry: dict[str, Any]) -> dict[str, str | int | float]:
     found_metric = find_best_cvss_metric(metrics, metric_keys)
 
     base_score: str | int | float = ""
-    severity = ""
-    vector = ""
+    severity: str = ""
+    vector: str = ""
 
     if found_metric:
         _, m = found_metric
@@ -291,8 +291,8 @@ def extract_entry(cve_entry: dict[str, Any]) -> dict[str, str | int | float]:
         "published": published,
         "lastModified": last_modified,
         "baseScore": base_score,
-        "severity": severity if severity is not None else "",
-        "vectorString": vector if vector is not None else "",
+        "severity": severity,
+        "vectorString": vector,
     }
 
 
