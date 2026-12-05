@@ -318,13 +318,4 @@ INDEX_COLUMNS: list[tuple[str, str]] = [
     ("summary", "Summary (Short Description)"),
 ]
 
-# Column keys for validation (matching annual sheets)
-VALIDATION_COLUMNS: list[str] = [
-    "cve_id",
-    "description",
-    "published",
-    "lastModified",
-    "baseScore",
-    "severity",
-    "vectorString",
-]
+
