@@ -129,11 +129,11 @@ class SecurityScanner:
         findings: list[Finding] = []
 
         class SubprocessVisitor(ast.NodeVisitor):
-            def __init__(self, findings: list, path: Path):
+            def __init__(self, findings: list[Finding], path: Path):
                 self.findings = findings
                 self.path = path
 
-            def visit_Call(self, node: ast.Call):
+            def visit_Call(self, node: ast.Call) -> None:
                 # Check for subprocess call with shell=True
                 if (isinstance(node.func, ast.Attribute) and
                     node.func.attr in ("call", "run", "Popen", "check_output") and
@@ -163,11 +163,11 @@ class SecurityScanner:
         findings: list[Finding] = []
 
         class EvalExecVisitor(ast.NodeVisitor):
-            def __init__(self, findings: list, path: Path):
+            def __init__(self, findings: list[Finding], path: Path):
                 self.findings = findings
                 self.path = path
 
-            def visit_Call(self, node: ast.Call):
+            def visit_Call(self, node: ast.Call) -> None:
                 if (isinstance(node.func, ast.Name) and
                     node.func.id in ("eval", "exec")):
                     self.findings.append(Finding(
