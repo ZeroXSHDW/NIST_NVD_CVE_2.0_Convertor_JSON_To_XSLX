@@ -736,10 +736,6 @@ def main() -> int:
         }
         print(json.dumps(ci_output, indent=2))
     else:
-        if mode == VerificationMode.HELP:
-            show_help()
-            return 0
-
         summary = verify_full(mode == VerificationMode.FULL)
 
         # Display results

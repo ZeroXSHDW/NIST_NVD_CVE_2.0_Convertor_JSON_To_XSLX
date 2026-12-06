@@ -37,9 +37,9 @@ from utils import (  # noqa: E402
 )
 from validate_xlsx import (  # noqa: E402
     build_json_lookup,
+    extract_entry as validate_extract_entry,
     validate_workbook,
 )
-from validate_xlsx import extract_entry as validate_extract_entry  # noqa: E402
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_cve.json"
 
