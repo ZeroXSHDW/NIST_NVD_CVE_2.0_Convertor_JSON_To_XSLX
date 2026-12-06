@@ -20,7 +20,7 @@ select = [
 
 [tool.mypy]
 python_version = "3.10"
-files = ["download_nvd.py", "json_to_xlsx.py", "utils.py", "validate_xlsx.py", "run_pipeline.py"]
+files = ["download_nvd.py", "json_to_xlsx.py", "utils.py", "validate_xlsx.py", "run_pipeline.py", "security_scanner.py"]
 check_untyped_defs = true
 no_implicit_optional = true
 warn_redundant_casts = true
@@ -31,7 +31,7 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [tool.coverage.run]
-source = ["download_nvd", "json_to_xlsx", "utils", "validate_xlsx", "run_pipeline"]
+source = ["download_nvd", "json_to_xlsx", "utils", "validate_xlsx", "run_pipeline", "security_scanner"]
 branch = true
 
 [tool.coverage.paths]

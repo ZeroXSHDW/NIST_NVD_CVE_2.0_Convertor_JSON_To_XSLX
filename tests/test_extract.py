@@ -2214,3 +2214,187 @@ def test_normalize_float_string_via_str_f():
     assert normalize("-5.0") == "-5.0", (
         f"Expected '-5.0' but got {normalize('-5.0')!r}"
     )
+
+
+# --- Tests for run_pipeline.py ---
+
+def test_run_pipeline_missing_script(tmp_path, monkeypatch, capsys):
+    """Test run_pipeline.main returns error when script is missing."""
+    import run_pipeline
+
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+
+    # Create only some scripts - missing json_to_xlsx.py
+    (project_root / "download_nvd.py").write_text('import sys; sys.exit(0)\n')
+    # Missing json_to_xlsx.py
+
+    monkeypatch.chdir(project_root)
+    result = run_pipeline.main()
+    assert result == 1
+
+
+def test_run_pipeline_run_command_success(tmp_path):
+    """Test run_command returns True for successful script execution."""
+    from run_pipeline import run_command
+
+    script = tmp_path / "ok_script.py"
+    script.write_text("print('hello')\n")
+    assert run_command(script, "Test step") is True
+
+
+def test_run_pipeline_run_command_failure(tmp_path):
+    """Test run_command returns False for a failing script."""
+    from run_pipeline import run_command
+
+    script = tmp_path / "bad_script.py"
+    script.write_text("import sys; sys.exit(3)\n")
+    assert run_command(script, "Failing step") is False
+
+
+def test_run_command_missing_script(tmp_path):
+    """Test run_command returns False when the script does not exist."""
+    from run_pipeline import run_command
+
+    assert run_command(tmp_path / "nope.py", "Missing step") is False
+
+
+# --- Tests for validate_xlsx.py error handling ---
+
+def test_validate_workbook_io_error(tmp_path, monkeypatch):
+    """Test validate_workbook handles IOError when opening workbook."""
+    from validate_xlsx import validate_workbook
+
+    (tmp_path / "feeds").mkdir()
+    (tmp_path / "feeds" / "nvdcve-2.0-2024.json").write_text('{}')
+    xlsx_path = tmp_path / "wb.xlsx"
+
+    def mock_load_workbook(*args, **kwargs):
+        raise IOError("Disk error")
+
+    import openpyxl
+    monkeypatch.setattr(openpyxl, "load_workbook", mock_load_workbook)
+
+    result = validate_workbook(tmp_path / "feeds", xlsx_path)
+    assert result == 1
+
+
+def test_validate_workbook_general_exception(tmp_path, monkeypatch):
+    """Test validate_workbook handles general exceptions gracefully."""
+    from validate_xlsx import validate_workbook
+
+    (tmp_path / "feeds").mkdir()
+    (tmp_path / "feeds" / "nvdcve-2.0-2024.json").write_text('{}')
+    xlsx_path = tmp_path / "wb.xlsx"
+
+    def mock_load_workbook(*args, **kwargs):
+        raise ValueError("Unexpected error")
+
+    import openpyxl
+    monkeypatch.setattr(openpyxl, "load_workbook", mock_load_workbook)
+
+    result = validate_workbook(tmp_path / "feeds", xlsx_path)
+    assert result == 1
+
+
+# --- Tests for utils.py edge cases ---
+
+def test_feed_year_empty_string():
+    """Test feed_year handles empty string."""
+    from utils import feed_year
+    assert feed_year("") is None
+
+
+def test_feed_year_none():
+    """Test feed_year handles None type."""
+    from utils import feed_year
+    # The function expects a string, passing None should raise TypeError
+    # This tests that we understand the edge case
+    import pytest
+    with pytest.raises(TypeError):
+        feed_year(None)
+
+
+def test_normalize_with_float_string_exponent():
+    """Test normalize handles float strings with exponent notation."""
+    from utils import normalize
+    assert normalize("1e5") == "100000.0"
+    assert normalize("-2e3") == "-2000.0"
+
+
+def test_find_best_cvss_metric_with_priority_order():
+    """Test CVSS metric priority order for V40 > V31 > V30 > V2."""
+    from utils import find_best_cvss_metric
+
+    metrics = {
+        "cvssMetricV2": [{"type": "Primary", "cvssData": {"baseScore": 2.0}}],
+        "cvssMetricV30": [{"type": "Primary", "cvssData": {"baseScore": 3.0}}],
+        "cvssMetricV31": [{"type": "Primary", "cvssData": {"baseScore": 4.0}}],
+        "cvssMetricV40": [{"type": "Primary", "cvssData": {"baseScore": 5.0}}],
+    }
+    result = find_best_cvss_metric(metrics, ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"])
+    assert result is not None
+    key, m = result
+    assert key == "cvssMetricV40"
+    assert m["cvssData"]["baseScore"] == 5.0
+
+
+def test_extract_entry_with_string_base_score():
+    """Test extract_entry handles string baseScore values correctly."""
+    from utils import extract_entry
+    extracted = extract_entry({
+        "id": "CVE-2024-1",
+        "descriptions": [{"lang": "en", "value": "test"}],
+        "metrics": {
+            "cvssMetricV31": [
+                {"type": "Primary", "cvssData": {"baseScore": "9.8", "baseSeverity": "CRITICAL"}}
+            ]
+        }
+    })
+    # String baseScore should be preserved as string
+    assert extracted["baseScore"] == "9.8"
+
+
+# --- Tests for download_nvd.py zip_filename edge cases ---
+
+def test_zip_filename_with_query_params():
+    """Test zip_filename strips query parameters only."""
+    from download_nvd import zip_filename
+    result = zip_filename("https://example.com/file.zip?token=abc")
+    assert result == "file.zip"
+
+
+def test_zip_filename_with_fragment():
+    """Test zip_filename strips fragments."""
+    from download_nvd import zip_filename
+    result = zip_filename("https://example.com/file.zip#section")
+    assert result == "file.zip"
+
+
+def test_zip_filename_with_query_and_fragment():
+    """Test zip_filename strips both query and fragment."""
+    from download_nvd import zip_filename
+    result = zip_filename("https://example.com/file.zip?u=abc#frag")
+    assert result == "file.zip"
+
+
+# --- Tests for json_to_xlsx.py error handling ---
+
+def test_build_workbook_main_exception_handling(tmp_path, monkeypatch):
+    """Test json_to_xlsx.main handles exceptions and returns 0 normally."""
+    import json_to_xlsx
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    out = tmp_path / "output" / "NIST_CVE_Compiled.xlsx"
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps({"vulnerabilities": [{"cve": {"id": "CVE-2024-1", "descriptions": []}}]}),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(json_to_xlsx, "DATA_DIR", data_dir)
+    monkeypatch.setattr(json_to_xlsx, "OUTPUT_FILE", out)
+
+    result = json_to_xlsx.main()
+    assert result == 0
