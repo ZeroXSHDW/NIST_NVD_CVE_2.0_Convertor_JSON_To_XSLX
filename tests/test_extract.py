@@ -5,7 +5,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from openpyxl import load_workbook
@@ -2442,10 +2442,10 @@ def test_extract_zip_safely_empty_names(tmp_path, monkeypatch):
 
 def test_extract_zip_safely_zip_bomb(tmp_path, monkeypatch, capsys):
     """Test that zip bomb protection triggers (lines 119-123)."""
-    from download_nvd import extract_zip_safely
-    from download_nvd import MAX_UNCOMPRESSED_BYTES
     import zipfile
-    from unittest.mock import MagicMock, patch
+    from unittest.mock import patch
+
+    from download_nvd import MAX_UNCOMPRESSED_BYTES, extract_zip_safely
 
     dest = tmp_path / "output"
     dest.mkdir()
@@ -2473,8 +2473,9 @@ def test_extract_zip_safely_zip_bomb(tmp_path, monkeypatch, capsys):
 
 def test_extract_zip_safely_path_traversal(tmp_path):
     """Test that path traversal protection triggers (lines 133-135)."""
-    from download_nvd import extract_zip_safely
     import zipfile
+
+    from download_nvd import extract_zip_safely
 
     dest = tmp_path / "output"
     dest.mkdir()
@@ -2492,6 +2493,7 @@ def test_extract_zip_safely_path_traversal(tmp_path):
 def test_download_and_extract_feeds_network_error(tmp_path, monkeypatch, capsys):
     """Test download_and_extract_feeds handles network errors (lines 206-210)."""
     import requests
+
     from download_nvd import download_and_extract_feeds
 
     def mock_get(*a, **kw):
@@ -2581,7 +2583,6 @@ def test_run_pipeline_missing_script_path(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(project_root)
     result = run_pipeline.main()
     assert result == 1
-    output = capsys.readouterr().out
     # The pipeline will fail at download_nvd.py first (no feeds found),
     # but we can verify the script check logic exists
     # Test the missing script check directly
@@ -2615,7 +2616,7 @@ def test_run_pipeline_command_failure(tmp_path, monkeypatch, capsys):
 
 def test_format_report_missing_critical_section():
     """Test format_report doesn't include critical section when no critical findings."""
-    from security_scanner import format_report, Finding, Severity
+    from security_scanner import Finding, Severity, format_report
 
     findings = [
         Finding("test.py", 1, Severity.HIGH, "h1", "desc", "rem"),
@@ -2633,7 +2634,7 @@ def test_format_report_missing_critical_section():
 
 def test_format_report_all_severity_levels():
     """Test format_report with all severity levels."""
-    from security_scanner import format_report, Finding, Severity
+    from security_scanner import Finding, Severity, format_report
 
     findings = [
         Finding("a.py", 1, Severity.CRITICAL, "c1", "d", "r"),
@@ -2709,6 +2710,7 @@ def test_run_command_os_error_edge_case(tmp_path, monkeypatch, capsys):
 def test_main_json_format_with_high_finding(capsys):
     """Test security_scanner main with JSON format and high severity finding."""
     import sys
+
     from security_scanner import main
 
     with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
@@ -2729,6 +2731,7 @@ def test_main_json_format_with_high_finding(capsys):
 def test_main_text_format_no_findings(capsys):
     """Test security_scanner main with text format (default) and no findings."""
     import sys
+
     from security_scanner import main
 
     with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
@@ -2749,6 +2752,7 @@ def test_main_text_format_no_findings(capsys):
 def test_main_file_path_scan(capsys):
     """Test security_scanner main scans a file path (not directory)."""
     import sys
+
     from security_scanner import main
 
     with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
@@ -2770,6 +2774,7 @@ def test_main_file_path_scan(capsys):
 def test_security_scanner_main_returns_zero(capsys):
     """Test security_scanner main returns 0 when no critical/high findings."""
     import sys
+
     from security_scanner import main
 
     with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
@@ -2794,9 +2799,10 @@ def test_security_scanner_main_returns_zero(capsys):
 
 def test_download_nvd_main_block_success(tmp_path, monkeypatch):
     """Test download_nvd __main__ block returns 0 on success (lines 251-253)."""
-    import download_nvd
     import sys
     from io import StringIO
+
+    import download_nvd
 
     # Mock download_and_extract_feeds to return True
     monkeypatch.setattr(download_nvd, "download_and_extract_feeds", lambda: True)
@@ -2815,9 +2821,10 @@ def test_download_nvd_main_block_success(tmp_path, monkeypatch):
 
 def test_download_nvd_main_block_failure(tmp_path, monkeypatch):
     """Test download_nvd __main__ block returns 1 on failure (lines 251-253)."""
-    import download_nvd
     import sys
     from io import StringIO
+
+    import download_nvd
 
     # Mock download_and_extract_feeds to return False
     monkeypatch.setattr(download_nvd, "download_and_extract_feeds", lambda: False)

@@ -29,7 +29,6 @@ import sys
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any
 
 # Project paths
 PROJECT_ROOT = Path(__file__).parent
@@ -219,7 +218,7 @@ def check_data_integrity() -> VerificationResult:
         return result
 
     # Run the validation script
-    returncode, stdout, stderr = run_command_safe(
+    returncode, stdout, _stderr = run_command_safe(
         ["python3", str(PROJECT_ROOT / "validate_xlsx.py")]
     )
 
@@ -260,7 +259,13 @@ def check_xlsx_structure() -> VerificationResult:
             idx_ws = wb["INDEX"]
             headers = [cell.value for cell in idx_ws[1]]
 
-            expected_headers = ["CVE ID", "Year/Sheet", "Severity", "Base Score", "Summary (Short Description)"]
+            expected_headers = [
+                "CVE ID",
+                "Year/Sheet",
+                "Severity",
+                "Base Score",
+                "Summary (Short Description)",
+            ]
             if headers != expected_headers:
                 result.message = f"INDEX headers mismatch: {headers}"
                 return result

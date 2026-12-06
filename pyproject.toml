@@ -18,6 +18,10 @@ select = [
     "RUF", # ruff-specific
 ]
 
+[tool.ruff.lint.ignore]
+# E402 is allowed in test files for path setup
+E402 = ["tests/**/*.py"]
+
 [tool.mypy]
 python_version = "3.10"
 files = ["download_nvd.py", "json_to_xlsx.py", "utils.py", "validate_xlsx.py", "run_pipeline.py", "security_scanner.py"]
