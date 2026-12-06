@@ -18,9 +18,9 @@ select = [
     "RUF", # ruff-specific
 ]
 
-[tool.ruff.lint.ignore]
+[tool.ruff.lint.per-file-ignores]
 # E402 is allowed in test files for path setup
-E402 = ["tests/**/*.py"]
+"tests/**/*.py" = ["E402"]
 
 [tool.mypy]
 python_version = "3.10"
