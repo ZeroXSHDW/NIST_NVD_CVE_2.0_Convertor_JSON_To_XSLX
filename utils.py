@@ -17,8 +17,10 @@ from typing import Any
 FEED_YEAR_PATTERN = re.compile(r"nvdcve-2\.0-(\d{4})\.json$")
 
 
-def feed_year(filename: str) -> str | None:
+def feed_year(filename: str | None) -> str | None:
     """Return the 4-digit year encoded in an NVD 2.0 feed filename, or None."""
+    if filename is None:
+        return None
     match = FEED_YEAR_PATTERN.match(filename)
     return match.group(1) if match else None
 

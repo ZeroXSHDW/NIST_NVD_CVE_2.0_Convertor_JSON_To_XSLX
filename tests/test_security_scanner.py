@@ -1,21 +1,17 @@
 """Unit tests for security_scanner.py static analysis module."""
 
-import json
 import sys
 import tempfile
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from security_scanner import (
-    Severity,
     Finding,
     SecurityScanner,
+    Severity,
     format_report,
-    main,
 )
 
 
@@ -59,7 +55,7 @@ class TestSecurityScannerSecrets:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "app.py"
             test_file.write_text('api_key = "sk-1234567890abcdef"\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert len(findings) == 1
@@ -71,7 +67,7 @@ class TestSecurityScannerSecrets:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "app.py"
             test_file.write_text('password = "hunter2"\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert len(findings) == 1
@@ -82,7 +78,7 @@ class TestSecurityScannerSecrets:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "app.py"
             test_file.write_text('token = "ghp_12345"\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert len(findings) == 1
@@ -93,7 +89,7 @@ class TestSecurityScannerSecrets:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "app.py"
             test_file.write_text('api_key = "sk-123"\npassword = "pass"\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert len(findings) == 2
@@ -103,7 +99,7 @@ class TestSecurityScannerSecrets:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "test_example.py"
             test_file.write_text('api_key = "sk-12345"\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             # Should be skipped because "test" in path
@@ -118,7 +114,7 @@ class TestSecurityScannerSubprocess:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
             test_file.write_text('subprocess.run(cmd, shell=True)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert any("Shell injection" in f.title for f in findings)
@@ -128,7 +124,7 @@ class TestSecurityScannerSubprocess:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
             test_file.write_text('subprocess.call(["ls"], shell=True)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             shell_findings = [f for f in findings if "Shell injection" in f.title]
@@ -139,7 +135,7 @@ class TestSecurityScannerSubprocess:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
             test_file.write_text('subprocess.run(cmd, shell=False)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert not any("Shell injection" in f.title for f in findings)
@@ -153,7 +149,7 @@ class TestSecurityScannerEvalExec:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
             test_file.write_text('result = eval(user_input)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert any("Code injection" in f.title and "eval" in f.description for f in findings)
@@ -163,7 +159,7 @@ class TestSecurityScannerEvalExec:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
             test_file.write_text('exec(malicious_code)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert any("Code injection" in f.title and "exec" in f.description for f in findings)
@@ -173,7 +169,7 @@ class TestSecurityScannerEvalExec:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "utils.py"
             test_file.write_text('result = int(x)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert not any("Code injection" in f.title for f in findings)
@@ -187,7 +183,7 @@ class TestSecurityScannerUnsafeRequests:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "api.py"
             test_file.write_text('response = requests.get(url)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert any("timeout" in f.title for f in findings)
@@ -197,7 +193,7 @@ class TestSecurityScannerUnsafeRequests:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "api.py"
             test_file.write_text('requests.post(url, data=payload)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert any("timeout" in f.title for f in findings)
@@ -207,7 +203,7 @@ class TestSecurityScannerUnsafeRequests:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "api.py"
             test_file.write_text('requests.get(url, timeout=30)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert not any("timeout" in f.title for f in findings)
@@ -221,7 +217,7 @@ class TestSecurityScannerPathOperations:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
             test_file.write_text('open(user_input, "r")\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert any("path traversal" in f.title for f in findings)
@@ -231,7 +227,7 @@ class TestSecurityScannerPathOperations:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
             test_file.write_text('if json_path.is_file():\n    open(json_path)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             # Should not flag because it checks is_file() first
@@ -242,7 +238,7 @@ class TestSecurityScannerPathOperations:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
             test_file.write_text('if zip_path.is_file():\n    open(zip_path)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             assert not any("path traversal" in f.title for f in findings)
@@ -259,7 +255,7 @@ class TestSecurityScannerFormulaInjection:
 if cell.data_type == "f":
     cell.data_type = "s"
 ''')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             # Should not flag when protection pattern exists
@@ -274,7 +270,7 @@ wb = Workbook()
 ws = wb.active
 ws.append(row)
 ''')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             # Should flag missing protection when path contains xlsx
@@ -285,7 +281,7 @@ ws.append(row)
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "validator.py"
             test_file.write_text('wb = load_workbook(path)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             # Should not flag read-only usage
@@ -302,22 +298,22 @@ class TestFormatReport:
         ]
         severity_counts = {"critical": 1, "high": 0, "medium": 0, "low": 0}
         files_scanned = {"test.py"}
-        
+
         report = format_report(findings, severity_counts, files_scanned)
-        
+
         assert "# Security Scan Report" in report
         assert "**Files Scanned:** 1" in report  # Markdown bold format
         assert "**Critical:** 1" in report  # Markdown bold format
         assert "Test Finding" in report
 
-    def test_format_report_empty(self):
+    def test_format_report_empty(self) -> None:
         """Test report formatting with no findings."""
-        findings = []
-        severity_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
-        files_scanned = set()
-        
+        findings: list[Finding] = []
+        severity_counts: dict[str, int] = {"critical": 0, "high": 0, "medium": 0, "low": 0}
+        files_scanned: set[str] = set()
+
         report = format_report(findings, severity_counts, files_scanned)
-        
+
         assert "# Security Scan Report" in report
         # Should not have critical/high sections
         assert "## Critical Findings" not in report
@@ -337,7 +333,7 @@ class TestScanDirectory:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             fake_scanner = Path(tmpdir) / "security_scanner.py"
             fake_scanner.write_text('subprocess.run(cmd, shell=True)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             result = scanner.scan_path(fake_scanner)
             # Should skip itself
@@ -348,7 +344,7 @@ class TestScanDirectory:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             cover_file = Path(tmpdir) / "test.py,cover"
             cover_file.write_text('api_key = "secret"\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             result = scanner.scan_path(cover_file)
             assert result == []
@@ -366,9 +362,9 @@ class TestScannerGetSummary:
             Finding("c.py", 3, Severity.HIGH, "h1", "d", "r"),
             Finding("d.py", 4, Severity.LOW, "l1", "d", "r"),
         ]
-        
+
         summary = scanner.get_summary()
-        
+
         assert summary["critical"] == 2
         assert summary["high"] == 1
         assert summary["medium"] == 0
@@ -382,10 +378,10 @@ class TestScannerIntegration:
         """Test scanning an actual source file in the project."""
         project_root = Path(__file__).resolve().parents[1]
         scanner = SecurityScanner(project_root / "safe")
-        
+
         # Scan json_to_xlsx.py which has openpyxl usage with formula protection
         results = scanner.scan_path(project_root / "json_to_xlsx.py")
-        
+
         # Should not have critical/high findings in the safe code
         critical_high = [f for f in results if f.severity in (Severity.CRITICAL, Severity.HIGH)]
         # json_to_xlsx.py has proper formula protection, so it should pass
@@ -396,15 +392,15 @@ class TestScannerIntegration:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             source_dir = Path(tmpdir) / "project"
             source_dir.mkdir()
-            
+
             # Create multiple files with issues
             (source_dir / "app.py").write_text('token = "secret"\n')
             (source_dir / "utils.py").write_text('subprocess.run(cmd, shell=True)\n')
             (source_dir / "handler.py").write_text('eval(user_input)\n')
-            
+
             scanner = SecurityScanner(source_dir)
             scanner.scan_directory(source_dir)
-            
+
             assert len(scanner.files_scanned) == 3
             assert len(scanner.findings) >= 3  # At least 3 findings (one per issue)
 
@@ -417,7 +413,7 @@ class TestEdgeCases:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             empty_file = Path(tmpdir) / "empty.py"
             empty_file.write_text("")
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(empty_file)
             assert findings == []
@@ -427,7 +423,7 @@ class TestEdgeCases:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             bad_file = Path(tmpdir) / "bad.py"
             bad_file.write_text('def broken(:\n')
-            
+
             # Should not crash, just return empty findings
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(bad_file)
@@ -438,7 +434,7 @@ class TestEdgeCases:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             target = Path(tmpdir) / "target.py"
             target.write_text('password = "pass"\n')
-            
+
             symlink = Path(tmpdir) / "link.py"
             try:
                 symlink.symlink_to(target)
@@ -455,7 +451,7 @@ class TestEdgeCases:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             hidden = Path(tmpdir) / ".hidden.py"
             hidden.write_text('token = "ghp_secret"\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(hidden)
             # Hidden files should still be scanned
@@ -470,7 +466,7 @@ class TestEdgeCases:
 TOKEN = "ghp_secret123"
 API_KEY = "sk-12345abcdef"
 ''')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
             # Should detect token and API key
@@ -486,7 +482,7 @@ class TestMainFunction:
         scanner.findings = [
             Finding("a.py", 1, Severity.CRITICAL, "c1", "d", "r"),
         ]
-        
+
         # Should return 1 when critical findings exist
         assert scanner.findings[0].severity == Severity.CRITICAL
 
@@ -496,7 +492,7 @@ class TestMainFunction:
         scanner.findings = [
             Finding("a.py", 1, Severity.LOW, "l1", "d", "r"),
         ]
-        
+
         # No critical or high findings
         assert scanner.get_summary()["critical"] == 0
         assert scanner.get_summary()["high"] == 0
@@ -510,17 +506,16 @@ class TestErrorHandling:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "error.py"
             test_file.write_text('print("hello")\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             # Monkeypatch open to raise OSError
-            original_read_text = Path.read_text
             def mock_read_text(*args, **kwargs):
                 raise OSError("Permission denied")
-            
+
             import unittest.mock as mock
             with mock.patch.object(Path, 'read_text', mock_read_text):
-                findings = scanner.scan_path(test_file)
-            
+                scanner.scan_path(test_file)
+
             # Error should be added to scanner.findings
             assert len(scanner.findings) == 1
             assert scanner.findings[0].title == "File analysis error"
@@ -534,11 +529,10 @@ class TestScannerPathAttribute:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "app.py"
             test_file.write_text('print("hello")\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             assert len(scanner.files_scanned) == 0
-            
-            findings = scanner.scan_path(test_file)
+            scanner.scan_path(test_file)
             assert len(scanner.files_scanned) == 1
             assert str(test_file) in scanner.files_scanned
 
@@ -547,14 +541,14 @@ class TestScannerPathAttribute:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             file1 = Path(tmpdir) / "app.py"
             file1.write_text('token = "secret"\n')
-            
+
             file2 = Path(tmpdir) / "utils.py"
             file2.write_text('subprocess.run(cmd, shell=True)\n')
-            
+
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             scanner.scan_path(file1)
             scanner.scan_path(file2)
-            
+
             assert len(scanner.findings) >= 2  # At least 2 findings (one per issue)
 
 
@@ -566,15 +560,15 @@ class TestScanDirectoryCoverage:
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             source_dir = Path(tmpdir) / "project"
             source_dir.mkdir()
-            
+
             # Create multiple Python files
             (source_dir / "main.py").write_text('print("main")\n')
             (source_dir / "utils.py").write_text('print("utils")\n')
             (source_dir / "config.json").write_text('{"key": "value"}\n')  # Not a .py file
-            
+
             scanner = SecurityScanner(source_dir)
             scanner.scan_directory(source_dir)
-            
+
             assert len(scanner.files_scanned) == 2  # Only .py files
 
     def test_scan_directory_handles_nested_dirs(self):
@@ -583,11 +577,11 @@ class TestScanDirectoryCoverage:
             source_dir = Path(tmpdir) / "project"
             nested_dir = source_dir / "subdir"
             nested_dir.mkdir(parents=True)
-            
+
             (source_dir / "main.py").write_text('print("main")\n')
             (nested_dir / "nested.py").write_text('print("nested")\n')
-            
+
             scanner = SecurityScanner(source_dir)
             scanner.scan_directory(source_dir)
-            
+
             assert len(scanner.files_scanned) == 2

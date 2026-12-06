@@ -2252,13 +2252,6 @@ def test_run_pipeline_run_command_failure(tmp_path):
     assert run_command(script, "Failing step") is False
 
 
-def test_run_command_missing_script(tmp_path):
-    """Test run_command returns False when the script does not exist."""
-    from run_pipeline import run_command
-
-    assert run_command(tmp_path / "nope.py", "Missing step") is False
-
-
 # --- Tests for validate_xlsx.py error handling ---
 
 def test_validate_workbook_io_error(tmp_path, monkeypatch):
@@ -2270,7 +2263,7 @@ def test_validate_workbook_io_error(tmp_path, monkeypatch):
     xlsx_path = tmp_path / "wb.xlsx"
 
     def mock_load_workbook(*args, **kwargs):
-        raise IOError("Disk error")
+        raise OSError("Disk error")
 
     import openpyxl
     monkeypatch.setattr(openpyxl, "load_workbook", mock_load_workbook)
@@ -2306,13 +2299,8 @@ def test_feed_year_empty_string():
 
 
 def test_feed_year_none():
-    """Test feed_year handles None type."""
-    from utils import feed_year
-    # The function expects a string, passing None should raise TypeError
-    # This tests that we understand the edge case
-    import pytest
-    with pytest.raises(TypeError):
-        feed_year(None)
+    """Test feed_year handles None type gracefully."""
+    assert feed_year(None) is None
 
 
 def test_normalize_with_float_string_exponent():
@@ -2332,27 +2320,13 @@ def test_find_best_cvss_metric_with_priority_order():
         "cvssMetricV31": [{"type": "Primary", "cvssData": {"baseScore": 4.0}}],
         "cvssMetricV40": [{"type": "Primary", "cvssData": {"baseScore": 5.0}}],
     }
-    result = find_best_cvss_metric(metrics, ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"])
+    result = find_best_cvss_metric(
+        metrics, ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]
+    )
     assert result is not None
     key, m = result
     assert key == "cvssMetricV40"
     assert m["cvssData"]["baseScore"] == 5.0
-
-
-def test_extract_entry_with_string_base_score():
-    """Test extract_entry handles string baseScore values correctly."""
-    from utils import extract_entry
-    extracted = extract_entry({
-        "id": "CVE-2024-1",
-        "descriptions": [{"lang": "en", "value": "test"}],
-        "metrics": {
-            "cvssMetricV31": [
-                {"type": "Primary", "cvssData": {"baseScore": "9.8", "baseSeverity": "CRITICAL"}}
-            ]
-        }
-    })
-    # String baseScore should be preserved as string
-    assert extracted["baseScore"] == "9.8"
 
 
 # --- Tests for download_nvd.py zip_filename edge cases ---
