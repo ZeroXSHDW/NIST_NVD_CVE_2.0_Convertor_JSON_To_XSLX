@@ -48,7 +48,7 @@ class SecurityScanner:
     """Static security analysis for Python projects."""
 
     # Patterns for hardcoded secrets (immutable class attribute)
-    SECRET_PATTERNS: tuple = (
+    SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         (re.compile(r'(?i)(api[_-]?key|apikey)\s*=\s*["\'][^"\']+["\']'), "API key"),
         (re.compile(r'(?i)(password|passwd|pwd)\s*=\s*["\'][^"\']+["\']'), "Password"),
         (re.compile(r'(?i)(token|secret[_-]?key)\s*=\s*["\'][^"\']+["\']'), "Token/Secret"),
