@@ -25,7 +25,6 @@ import sys
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any
 
 
 class Severity(Enum):
@@ -48,12 +47,12 @@ class Finding:
 class SecurityScanner:
     """Static security analysis for Python projects."""
 
-    # Patterns for hardcoded secrets
-    SECRET_PATTERNS = [
+    # Patterns for hardcoded secrets (immutable class attribute)
+    SECRET_PATTERNS: tuple = (
         (re.compile(r'(?i)(api[_-]?key|apikey)\s*=\s*["\'][^"\']+["\']'), "API key"),
         (re.compile(r'(?i)(password|passwd|pwd)\s*=\s*["\'][^"\']+["\']'), "Password"),
         (re.compile(r'(?i)(token|secret[_-]?key)\s*=\s*["\'][^"\']+["\']'), "Token/Secret"),
-    ]
+    )
 
     def __init__(self, project_root: Path):
         self.project_root = project_root
@@ -71,7 +70,7 @@ class SecurityScanner:
             return []
 
         self.files_scanned.add(str(path))
-        findings = []
+        findings: list[Finding] = []
 
         try:
             content = path.read_text(encoding="utf-8")
@@ -119,7 +118,7 @@ class SecurityScanner:
                     line=line_num,
                     severity=Severity.CRITICAL,
                     title=f"Hardcoded {secret_type}",
-                    description=f"Potential hardcoded credential found",
+                    description="Potential hardcoded credential found",
                     remediation="Use environment variables: os.environ.get('KEY_NAME')"
                 ))
 
@@ -127,7 +126,7 @@ class SecurityScanner:
 
     def _check_subprocess(self, tree: ast.AST, path: Path) -> list[Finding]:
         """Check for unsafe subprocess calls."""
-        findings = []
+        findings: list[Finding] = []
 
         class SubprocessVisitor(ast.NodeVisitor):
             def __init__(self, findings: list, path: Path):
@@ -136,23 +135,24 @@ class SecurityScanner:
 
             def visit_Call(self, node: ast.Call):
                 # Check for subprocess call with shell=True
-                if isinstance(node.func, ast.Attribute):
-                    if node.func.attr in ("call", "run", "Popen", "check_output"):
-                        if isinstance(node.func.value, ast.Name):
-                            if node.func.value.id == "subprocess":
-                                # Check for shell=True argument
-                                for keyword in node.keywords:
-                                    if keyword.arg == "shell":
-                                        if isinstance(keyword.value, ast.Constant):
-                                            if keyword.value.value is True:
-                                                self.findings.append(Finding(
-                                                    file=str(self.path),
-                                                    line=node.lineno,
-                                                    severity=Severity.CRITICAL,
-                                                    title="Shell injection risk",
-                                                    description="subprocess call with shell=True is vulnerable to command injection",
-                                                    remediation="Use shell=False or pass arguments as a list"
-                                                ))
+                if (isinstance(node.func, ast.Attribute) and
+                    node.func.attr in ("call", "run", "Popen", "check_output") and
+                    isinstance(node.func.value, ast.Name) and
+                    node.func.value.id == "subprocess"):
+                    # Check for shell=True argument
+                    for keyword in node.keywords:
+                        if (keyword.arg == "shell" and
+                            isinstance(keyword.value, ast.Constant) and
+                            keyword.value.value is True):
+                            self.findings.append(Finding(
+                                file=str(self.path),
+                                line=node.lineno,
+                                severity=Severity.CRITICAL,
+                                title="Shell injection risk",
+                                description="subprocess call with shell=True is vulnerable to "
+                        "command injection",
+                                remediation="Use shell=False or pass arguments as a list"
+                            ))
                 self.generic_visit(node)
 
         SubprocessVisitor(findings, path).visit(tree)
@@ -160,7 +160,7 @@ class SecurityScanner:
 
     def _check_eval_exec(self, tree: ast.AST, path: Path) -> list[Finding]:
         """Check for eval and exec usage."""
-        findings = []
+        findings: list[Finding] = []
 
         class EvalExecVisitor(ast.NodeVisitor):
             def __init__(self, findings: list, path: Path):
@@ -168,16 +168,16 @@ class SecurityScanner:
                 self.path = path
 
             def visit_Call(self, node: ast.Call):
-                if isinstance(node.func, ast.Name):
-                    if node.func.id in ("eval", "exec"):
-                        self.findings.append(Finding(
-                            file=str(self.path),
-                            line=node.lineno,
-                            severity=Severity.HIGH,
-                            title="Code injection risk",
-                            description=f"{node.func.id}() can execute arbitrary code",
-                            remediation="Avoid eval/exec; use safe alternatives like ast.literal_eval()"
-                        ))
+                if (isinstance(node.func, ast.Name) and
+                    node.func.id in ("eval", "exec")):
+                    self.findings.append(Finding(
+                        file=str(self.path),
+                        line=node.lineno,
+                        severity=Severity.HIGH,
+                        title="Code injection risk",
+                        description=f"{node.func.id}() can execute arbitrary code",
+                        remediation="Avoid eval/exec; use safe alternatives like ast.literal_eval()"
+                    ))
                 self.generic_visit(node)
 
         EvalExecVisitor(findings, path).visit(tree)
@@ -185,23 +185,23 @@ class SecurityScanner:
 
     def _check_unsafe_requests(self, content: str, lines: list[str], path: Path) -> list[Finding]:
         """Check for requests without timeouts or HTTPS enforcement."""
-        findings = []
+        findings: list[Finding] = []
 
         # Check for requests.get/post without timeout
         for i, line in enumerate(lines, 1):
-            if "requests.get" in line or "requests.post" in line:
-                if "timeout" not in line:
-                    # Check if this is test code - only warn if not in test dir
-                    is_test = "test" in str(path).lower()
-                    if not is_test or "test" not in path.parent.name.lower():
-                        findings.append(Finding(
-                            file=str(path),
-                            line=i,
-                            severity=Severity.HIGH,
-                            title="Missing request timeout",
-                            description="HTTP request without timeout can hang indefinitely",
-                            remediation="Add timeout parameter: requests.get(url, timeout=(30, 60))"
-                        ))
+            if ("requests.get" in line or "requests.post" in line) and "timeout" not in line:
+                # Check if this is test code - only warn if not in test dir
+                is_test = "test" in str(path).lower()
+                cond = not is_test or "test" not in path.parent.name.lower()
+                if cond:
+                    findings.append(Finding(
+                        file=str(path),
+                        line=i,
+                        severity=Severity.HIGH,
+                        title="Missing request timeout",
+                        description="HTTP request without timeout can hang indefinitely",
+                        remediation="Add timeout parameter: requests.get(url, timeout=(30, 60))"
+                    ))
 
         return findings
 
@@ -215,14 +215,14 @@ class SecurityScanner:
                 # Check if it's reading from already-validated paths or local files
                 context_start = max(0, content.find(line) - 500)
                 context = content[context_start:content.find(line) + 100]
-                
+
                 # Skip if path comes from validated sources or is a constant
                 if any(skip in context for skip in [
                     "json_path", "zip_path", "xlsx_path", "local_",
                     "is_file()", "is_dir()", "exists()"
                 ]):
                     continue
-                    
+
                 if "input" in line.lower() or "path" in line.lower():
                     findings.append(Finding(
                         file=str(path),
@@ -242,24 +242,24 @@ class SecurityScanner:
         # Check if file uses openpyxl for WRITING (not just reading)
         # load_workbook is read-only, so no formula injection risk there
         is_write_operation = (
-            ("Workbook()" in content or "wb.create_sheet" in content or 
+            ("Workbook()" in content or "wb.create_sheet" in content or
              "ws.append" in content or "openpyxl.Workbook" in content) and
             "load_workbook" not in content.replace("Workbook()", "")  # Exclude read-only usage
         )
-        
+
         if is_write_operation:
             # Check for cell data_type protection pattern - safe handling of formulas
             # The pattern: if cell.data_type == "f": cell.data_type = "s"
             has_protection = (
-                "data_type" in content and 
+                "data_type" in content and
                 ('cell.data_type == "f"' in content or "cell.data_type == 'f'" in content) and
                 ('data_type = "s"' in content or "data_type = 's'" in content)
             )
-            
+
             if not has_protection:
                 # Check if it's processing external data (CVE, Excel output)
                 is_critical_path = (
-                    "CVE" in str(path).upper() or 
+                    "CVE" in str(path).upper() or
                     "xlsx" in str(path).lower() or
                     "excel" in str(path).lower()
                 )
@@ -269,7 +269,8 @@ class SecurityScanner:
                         line=1,
                         severity=Severity.CRITICAL,
                         title="Missing Excel formula injection protection",
-                        description="openpyxl writes '=' strings as formulas; external data could be malicious",
+                        description="openpyxl writes '=' strings as formulas; "
+                             "external data could be malicious",
                         remediation="Set cell.data_type = 's' for cells that may contain user data"
                     ))
 
@@ -289,7 +290,11 @@ class SecurityScanner:
         return counts
 
 
-def format_report(findings: list[Finding], severity_counts: dict[str, int], files_scanned: set[str]) -> str:
+def format_report(
+    findings: list[Finding],
+    severity_counts: dict[str, int],
+    files_scanned: set[str],
+) -> str:
     """Format findings as a markdown report."""
     lines = [
         "# Security Scan Report",
