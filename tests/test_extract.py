@@ -2195,12 +2195,12 @@ def test_json_to_xlsx_build_workbook_with_invalid_year_filename(tmp_path):
 
 def test_normalize_float_string_via_str_f():
     """Test normalize returns float representation via str(f) path (line 137).
-    
+
     This tests the path: val is str, float(val) succeeds, int(val) raises ValueError.
     The function returns str(f) which normalizes the float representation.
     """
     from utils import normalize
-    
+
     # String that is a valid float but not integer representation
     assert normalize("3.14") == "3.14", (
         f"Expected '3.14' but got {normalize('3.14')!r}"
