@@ -9,23 +9,23 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from verify import (  # noqa: E402
+from verify import (
     VerificationMode,
     VerificationResult,
     VerificationSummary,
     add_result,
     check_code_quality_metrics,
     check_column_structure,
-    check_duplicate_cves,
     check_data_integrity,
     check_dependencies_installed,
+    check_duplicate_cves,
     check_git_hooks,
     check_linting,
     check_no_formula_injection,
@@ -150,7 +150,7 @@ class TestRunCommandSafe:
 
     def test_run_command_safe_timeout(self):
         """Test run_command_safe handles timeout."""
-        returncode, stdout, stderr = run_command_safe(
+        returncode, _stdout, stderr = run_command_safe(
             ["sleep", "100"], timeout=1
         )
         assert returncode == -1
@@ -158,7 +158,7 @@ class TestRunCommandSafe:
 
     def test_run_command_safe_command_not_found(self):
         """Test run_command_safe handles missing command."""
-        returncode, stdout, stderr = run_command_safe(["nonexistent_command_xyz123"])
+        returncode, _stdout, stderr = run_command_safe(["nonexistent_command_xyz123"])
         assert returncode == -2
         assert "not found" in stderr
 

@@ -14,8 +14,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import download_nvd  # noqa: E402
-from download_nvd import (  # noqa: E402
+import download_nvd
+from download_nvd import (
     MAX_UNCOMPRESSED_BYTES,
     collect_feed_links,
     download_and_extract_feeds,

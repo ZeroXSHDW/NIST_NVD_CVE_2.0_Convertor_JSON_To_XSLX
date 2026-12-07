@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from run_pipeline import run_command  # noqa: E402
+from run_pipeline import run_command
 
 
 class TestRunCommandEdgeCases:
