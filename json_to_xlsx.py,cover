@@ -123,28 +123,31 @@
 >         extracted = extract_entry(cve_entry if isinstance(cve_entry, dict) else {})
   
 >         cve_id = str(extracted["cve_id"])
+  
+          # Check for duplicates and add to seen_cves
 >         if cve_id:
 >             if cve_id in seen_cves:
 >                 print(f"Skipping duplicate CVE {cve_id} in {year} feed")
 >                 continue
 >             seen_cves.add(cve_id)
   
+          # Write row to sheet (data tolerance: include entries even without CVE ID)
 >         row = [extracted.get(key, "") for key, _ in COLUMNS]
 >         append_text_row(ws, row)
 >         for col_idx, value in enumerate(row):
 >             content_widths[col_idx] = max(content_widths[col_idx], len(str(value)))
   
->         if not cve_id:
->             continue
->         master_index.append(
->             {
->                 "cve_id": cve_id,
->                 "year": year,
->                 "severity": extracted["severity"],
->                 "baseScore": extracted["baseScore"],
->                 "summary": truncate_summary(str(extracted["description"])),
->             }
->         )
+          # Add to master_index only if CVE ID exists
+>         if cve_id:
+>             master_index.append(
+>                 {
+>                     "cve_id": cve_id,
+>                     "year": year,
+>                     "severity": extracted["severity"],
+>                     "baseScore": extracted["baseScore"],
+>                     "summary": truncate_summary(str(extracted["description"])),
+>                 }
+>             )
   
 >     fit_column_widths(ws, headers, content_widths)
   
