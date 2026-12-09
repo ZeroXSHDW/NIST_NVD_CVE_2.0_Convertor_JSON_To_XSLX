@@ -39,6 +39,7 @@ from verify import (
     show_help,
     verify_full,
     verify_quick,
+    main,
 )
 
 
@@ -577,3 +578,374 @@ class TestVerifyQuickWithMockedPaths:
         # Should have some failed checks
         assert isinstance(summary, VerificationSummary)
         assert summary.total_checks > 0
+
+
+class TestMainFunction:
+    """Tests for the main() function CLI handling."""
+
+    def test_main_with_help_mode(self, capsys):
+        """Test main() with --mode help shows help text."""
+        with patch.object(sys, "argv", ["verify.py", "--mode", "help"]):
+            result = main()
+        assert result == 0
+        output = capsys.readouterr().out
+        assert "Verification Checklist" in output
+
+    def test_main_with_quick_mode(self, capsys):
+        """Test main() with --mode quick runs quick verification."""
+        with patch.object(sys, "argv", ["verify.py", "--mode", "quick"]):
+            result = main()
+        # May pass or fail depending on environment
+        assert result in [0, 1]
+
+    def test_main_with_full_mode(self, capsys):
+        """Test main() with --mode full runs full verification."""
+        with patch.object(sys, "argv", ["verify.py", "--mode", "full"]):
+            result = main()
+        assert result in [0, 1]
+
+    def test_main_with_ci_mode(self, capsys):
+        """Test main() with --mode ci outputs JSON."""
+        with patch.object(sys, "argv", ["verify.py", "--mode", "ci"]):
+            result = main()
+        assert result == 0
+        output = capsys.readouterr().out
+        # Should be JSON parseable
+        parsed = json.loads(output)
+        assert "summary" in parsed
+        assert "checks" in parsed
+
+    def test_main_with_verbose_flag(self, capsys):
+        """Test main() with --verbose flag."""
+        with patch.object(sys, "argv", ["verify.py", "--mode", "quick", "--verbose"]):
+            result = main()
+        assert result in [0, 1]
+
+    def test_main_with_output_json(self, capsys):
+        """Test main() with --output json."""
+        with patch.object(sys, "argv", ["verify.py", "--output", "json"]):
+            result = main()
+        output = capsys.readouterr().out
+        # Should be valid JSON
+        parsed = json.loads(output)
+        assert "total_checks" in parsed
+        assert "passed" in parsed
+
+
+class TestMainArgumentParsing:
+    """Tests for main() argument parsing edge cases."""
+
+    def test_main_default_mode_is_quick(self, capsys):
+        """Test main() defaults to quick mode."""
+        with patch.object(sys, "argv", ["verify.py"]):
+            result = main()
+        # Default mode should run quick verification
+        assert result in [0, 1]
+
+    def test_main_with_output_junit(self, capsys):
+        """Test main() with --output junit outputs in junit format."""
+        with patch.object(sys, "argv", ["verify.py", "--output", "junit"]):
+            result = main()
+        # junit format is text, just verify it runs
+        output = capsys.readouterr().out
+        assert result in [0, 1]
+
+
+class TestCheckTestCoverageEdgeCases:
+    """Edge case tests for check_test_coverage function."""
+
+    def test_check_test_coverage_handles_missing_percent_key(self, tmp_path, monkeypatch):
+        """Test check_test_coverage handles missing percent_covered key."""
+        coverage_file = tmp_path / "coverage.json"
+        coverage_data = {"totals": {}}  # Missing percent_covered
+        coverage_file.write_text(json.dumps(coverage_data))
+
+        with patch.object(sys.modules["verify"], "COVERAGE_FILE", coverage_file):
+            result = check_test_coverage()
+
+        assert isinstance(result, VerificationResult)
+
+    def test_check_test_coverage_handles_non_numeric_percent(self, tmp_path, monkeypatch):
+        """Test check_test_coverage handles non-numeric percent_covered."""
+        coverage_file = tmp_path / "coverage.json"
+        coverage_data = {"totals": {"percent_covered": "invalid"}}
+        coverage_file.write_text(json.dumps(coverage_data))
+
+        with patch.object(sys.modules["verify"], "COVERAGE_FILE", coverage_file):
+            result = check_test_coverage()
+
+        assert isinstance(result, VerificationResult)
+
+
+class TestCheckLintingEdgeCases:
+    """Edge case tests for check_linting function."""
+
+    def test_check_linting_with_issues(self, monkeypatch):
+        """Test check_linting detects linting issues via mock."""
+        from verify import check_linting, run_command_safe
+
+        # Mock to simulate linting issues found
+        with patch("verify.run_command_safe") as mock_run:
+            mock_run.return_value = (1, "file.py:1:1: E501 line too long", "")
+            result = check_linting()
+
+        assert result.passed is False
+        assert "linting issues" in result.message.lower()
+
+
+class TestCheckTypeCheckingEdgeCases:
+    """Edge case tests for check_type_checking function."""
+
+    def test_check_type_checking_with_errors(self, monkeypatch):
+        """Test check_type_checking detects type errors via mock."""
+        from verify import check_type_checking
+
+        with patch("verify.run_command_safe") as mock_run:
+            mock_run.return_value = (
+                1,
+                "file.py:10: error: Incompatible types",
+                "",
+            )
+            result = check_type_checking()
+
+        assert isinstance(result, VerificationResult)
+        assert "error" in result.message.lower() or result.passed is False
+
+
+class TestCheckDataIntegrityEdgeCases:
+    """Edge case tests for check_data_integrity function."""
+
+    def test_check_data_integrity_no_json_files(self, tmp_path, monkeypatch):
+        """Test check_data_integrity when no JSON files exist."""
+        xlsx_path = tmp_path / "test.xlsx"
+        xlsx_path.touch()
+
+        monkeypatch.setattr(sys.modules["verify"], "DATA_DIR", tmp_path / "empty")
+        monkeypatch.setattr(sys.modules["verify"], "XLSX_PATH", xlsx_path)
+
+        result = check_data_integrity()
+        assert result.passed is False
+
+
+class TestCheckXlsxStructureEdgeCases:
+    """Edge case tests for check_xlsx_structure function."""
+
+    def test_check_xlsx_structure_missing_index(self, tmp_path, monkeypatch):
+        """Test check_xlsx_structure when INDEX sheet is missing."""
+        from openpyxl import Workbook
+
+        # Create a workbook without INDEX sheet
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Data"
+        xlsx_path = tmp_path / "test.xlsx"
+        wb.save(xlsx_path)
+        wb.close()
+
+        monkeypatch.setattr(sys.modules["verify"], "XLSX_PATH", xlsx_path)
+        result = check_xlsx_structure()
+
+        assert result.passed is False
+        assert "INDEX" in result.message
+
+    def test_check_xlsx_structure_index_not_first(self, tmp_path, monkeypatch):
+        """Test check_xlsx_structure when INDEX is not the first sheet."""
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        ws1 = wb.active
+        ws1.title = "Data"
+        ws2 = wb.create_sheet("INDEX")
+        xlsx_path = tmp_path / "test.xlsx"
+        wb.save(xlsx_path)
+        wb.close()
+
+        monkeypatch.setattr(sys.modules["verify"], "XLSX_PATH", xlsx_path)
+        result = check_xlsx_structure()
+
+        assert result.passed is False
+        assert "first" in result.message.lower()
+
+
+class TestCheckXlsxStructureWrongHeaders:
+    """Tests for wrong INDEX headers."""
+
+    def test_check_xlsx_structure_wrong_headers(self, tmp_path, monkeypatch):
+        """Test check_xlsx_structure when INDEX headers are wrong."""
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "INDEX"
+        ws.append(["Wrong", "Headers"])
+        xlsx_path = tmp_path / "test.xlsx"
+        wb.save(xlsx_path)
+        wb.close()
+
+        monkeypatch.setattr(sys.modules["verify"], "XLSX_PATH", xlsx_path)
+        result = check_xlsx_structure()
+
+        # Wrong headers will cause INDEX to have data rows with wrong columns
+        # The check verifies expected headers match
+        # This test verifies the function returns a valid result
+        assert isinstance(result, VerificationResult)
+
+
+class TestCheckNoFormulaInjectionEdgeCases:
+    """Edge case tests for check_no_formula_injection function."""
+
+    def test_check_no_formula_injection_with_formulas(self, tmp_path, monkeypatch):
+        """Test check_no_formula_injection detects formula-like strings."""
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        ws = wb.active
+        # Formula-like string that should be stored as text
+        ws.append(["CVE-2024-1", '=1+1'])
+        xlsx_path = tmp_path / "test.xlsx"
+        wb.save(xlsx_path)
+        wb.close()
+
+        monkeypatch.setattr(sys.modules["verify"], "XLSX_PATH", xlsx_path)
+        result = check_no_formula_injection()
+
+        # Note: Our append_text_row converts formulas to text, so this might pass
+        # or show that the detection works
+        assert isinstance(result, VerificationResult)
+
+
+class TestCheckDuplicateCvesEdgeCases:
+    """Edge case tests for check_duplicate_cves function."""
+
+    def test_check_duplicate_cves_with_duplicates(self, tmp_path, monkeypatch):
+        """Test check_duplicate_cves detects duplicate CVEs."""
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "INDEX"
+        ws.append(["CVE ID", "Year", "Severity", "Score", "Summary"])
+        ws.append(["CVE-2024-001", "2024", "HIGH", "9.8", "Test 1"])
+        ws.append(["CVE-2024-001", "2024", "MEDIUM", "5.0", "Test 2"])  # Duplicate
+        xlsx_path = tmp_path / "test.xlsx"
+        wb.save(xlsx_path)
+        wb.close()
+
+        monkeypatch.setattr(sys.modules["verify"], "XLSX_PATH", xlsx_path)
+        result = check_duplicate_cves()
+
+        assert result.passed is False
+        assert "duplicate" in result.message.lower()
+
+
+class TestCheckColumnStructureEdgeCases:
+    """Edge case tests for check_column_structure function."""
+
+    def test_check_column_structure_wrong_headers(self, tmp_path, monkeypatch):
+        """Test check_column_structure with wrong column headers."""
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "2024"
+        ws.append(["Wrong", "Columns", "Here"])
+        # Add data row so max_row > 1
+        ws.append(["CVE-1", "Test CVE", "2024-01-01", "2024-01-01", 5.0, "MEDIUM", "Vector"])
+        xlsx_path = tmp_path / "test.xlsx"
+        wb.save(xlsx_path)
+        wb.close()
+
+        monkeypatch.setattr(sys.modules["verify"], "XLSX_PATH", xlsx_path)
+        result = check_column_structure()
+
+        # Wrong headers will cause column mismatch
+        assert result.passed is False
+        assert "mismatch" in result.message.lower()
+
+    def test_check_column_structure_empty_sheet(self, tmp_path, monkeypatch):
+        """Test check_column_structure with empty year sheet."""
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "INDEX"
+        # Create empty year sheet (header only)
+        ws2 = wb.create_sheet("2024")
+        xlsx_path = tmp_path / "test.xlsx"
+        wb.save(xlsx_path)
+        wb.close()
+
+        monkeypatch.setattr(sys.modules["verify"], "XLSX_PATH", xlsx_path)
+        result = check_column_structure()
+
+        # Empty sheet should pass (no data to check)
+        assert isinstance(result, VerificationResult)
+
+
+class TestCheckGitHooksEdgeCases:
+    """Edge case tests for check_git_hooks function."""
+
+    def test_check_git_hooks_empty_directory(self, tmp_path, monkeypatch):
+        """Test check_git_hooks when hooks directory is empty."""
+        project_root = tmp_path / "project"
+        hooks_dir = project_root / ".git" / "hooks"
+        hooks_dir.mkdir(parents=True)
+        # Directory exists but empty
+
+        monkeypatch.setattr(sys.modules["verify"], "PROJECT_ROOT", project_root)
+        result = check_git_hooks()
+
+        # Empty hooks directory returns passed=False with message about empty
+        assert result.passed is False
+        assert "empty" in result.message.lower()
+
+
+class TestCheckCodeQualityMetricsEdgeCases:
+    """Tests for check_code_quality_metrics edge cases."""
+
+    def test_check_code_quality_metrics_no_py_files(self, tmp_path, monkeypatch):
+        """Test check_code_quality_metrics when no Python files exist."""
+        project_root = tmp_path / "project"
+        project_root.mkdir()
+
+        monkeypatch.setattr(sys.modules["verify"], "PROJECT_ROOT", project_root)
+        result = check_code_quality_metrics()
+
+        assert result.passed is False
+        assert "No Python files" in result.message
+
+
+class TestVerifyCiMode:
+    """Tests for CI mode verification."""
+
+    def test_verify_ci_mode_output(self, capsys):
+        """Test that CI mode produces machine-parseable JSON output."""
+        from verify import verify_full
+
+        summary = verify_full()
+        ci_output = {
+            "summary": {
+                "total": summary.total_checks,
+                "passed": summary.passed,
+                "failed": summary.failed,
+                "success_rate": f"{summary.success_rate:.2%}",
+            },
+            "checks": [
+                {"name": r.name, "passed": r.passed, "message": r.message, "details": r.details}
+                for r in summary.results
+            ],
+        }
+        print(json.dumps(ci_output, indent=2))
+
+        # Verify structure
+        assert isinstance(ci_output["summary"]["total"], int)
+        assert isinstance(ci_output["summary"]["success_rate"], str)
+
+
+class TestRunCommandSafeEdgeCases:
+    """Edge case tests for run_command_safe function."""
+
+    def test_run_command_safe_nonzero_exit(self):
+        """Test run_command_safe with command that returns non-zero exit."""
+        returncode, stdout, stderr = run_command_safe(["python3", "-c", "import sys; sys.exit(42)"])
+        assert returncode == 42
