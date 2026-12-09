@@ -1788,9 +1788,7 @@ def test_append_text_row_formula_in_multiple_columns(tmp_path):
         for row in wb2.active.iter_rows():
             for cell in row:
                 if cell.data_type == "f":
-                    raise AssertionError(
-                        f"Cell {cell.coordinate} should be text, not formula"
-                    )
+                    raise AssertionError(f"Cell {cell.coordinate} should be text, not formula")
     finally:
         wb2.close()
 
@@ -1842,6 +1840,7 @@ def test_run_command_success_path():
     import tempfile
 
     from run_pipeline import run_command
+
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
         f.write("print('success')\n")
         script_path = Path(f.name)
@@ -1858,6 +1857,7 @@ def test_run_command_failure_path():
     import tempfile
 
     from run_pipeline import run_command
+
     with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False) as f:
         f.write("import sys; sys.exit(1)\n")
         script_path = Path(f.name)
@@ -1947,9 +1947,9 @@ def test_download_feed_success_with_headers(tmp_path, monkeypatch):
         lambda *a, **kw: _FakeResponse([b"content"]),
     )
     target = tmp_path / "feed.json.zip"
-    assert download_feed(
-        "https://nvd.nist.gov/feed.json.zip", target, {"X-Custom": "value"}
-    ) is True
+    assert (
+        download_feed("https://nvd.nist.gov/feed.json.zip", target, {"X-Custom": "value"}) is True
+    )
 
 
 def test_download_feed_os_error(tmp_path, monkeypatch):
@@ -2148,13 +2148,7 @@ def test_json_to_xlsx_main_with_file_error(tmp_path, monkeypatch):
     out = tmp_path / "nonexistent" / "output.xlsx"
 
     (data_dir / "nvdcve-2.0-2024.json").write_text(
-        json.dumps(
-            {
-                "vulnerabilities": [
-                    {"cve": {"id": "CVE-2024-1", "descriptions": []}}
-                ]
-            }
-        ),
+        json.dumps({"vulnerabilities": [{"cve": {"id": "CVE-2024-1", "descriptions": []}}]}),
         encoding="utf-8",
     )
 
@@ -2206,21 +2200,14 @@ def test_normalize_float_string_via_str_f():
     from utils import normalize
 
     # String that is a valid float but not integer representation
-    assert normalize("3.14") == "3.14", (
-        f"Expected '3.14' but got {normalize('3.14')!r}"
-    )
-    assert normalize("1e5") == "100000.0", (
-        f"Expected '100000.0' but got {normalize('1e5')!r}"
-    )
-    assert normalize("+1.5") == "1.5", (
-        f"Expected '1.5' but got {normalize('+1.5')!r}"
-    )
-    assert normalize("-5.0") == "-5.0", (
-        f"Expected '-5.0' but got {normalize('-5.0')!r}"
-    )
+    assert normalize("3.14") == "3.14", f"Expected '3.14' but got {normalize('3.14')!r}"
+    assert normalize("1e5") == "100000.0", f"Expected '100000.0' but got {normalize('1e5')!r}"
+    assert normalize("+1.5") == "1.5", f"Expected '1.5' but got {normalize('+1.5')!r}"
+    assert normalize("-5.0") == "-5.0", f"Expected '-5.0' but got {normalize('-5.0')!r}"
 
 
 # --- Tests for run_pipeline.py ---
+
 
 def test_run_pipeline_missing_script(tmp_path, monkeypatch, capsys):
     """Test run_pipeline.main returns error when script is missing."""
@@ -2230,7 +2217,7 @@ def test_run_pipeline_missing_script(tmp_path, monkeypatch, capsys):
     project_root.mkdir()
 
     # Create only some scripts - missing json_to_xlsx.py
-    (project_root / "download_nvd.py").write_text('import sys; sys.exit(0)\n')
+    (project_root / "download_nvd.py").write_text("import sys; sys.exit(0)\n")
     # Missing json_to_xlsx.py
 
     monkeypatch.chdir(project_root)
@@ -2258,18 +2245,20 @@ def test_run_pipeline_run_command_failure(tmp_path):
 
 # --- Tests for validate_xlsx.py error handling ---
 
+
 def test_validate_workbook_io_error(tmp_path, monkeypatch):
     """Test validate_workbook handles IOError when opening workbook."""
     from validate_xlsx import validate_workbook
 
     (tmp_path / "feeds").mkdir()
-    (tmp_path / "feeds" / "nvdcve-2.0-2024.json").write_text('{}')
+    (tmp_path / "feeds" / "nvdcve-2.0-2024.json").write_text("{}")
     xlsx_path = tmp_path / "wb.xlsx"
 
     def mock_load_workbook(*args, **kwargs):
         raise OSError("Disk error")
 
     import openpyxl
+
     monkeypatch.setattr(openpyxl, "load_workbook", mock_load_workbook)
 
     result = validate_workbook(tmp_path / "feeds", xlsx_path)
@@ -2281,13 +2270,14 @@ def test_validate_workbook_general_exception(tmp_path, monkeypatch):
     from validate_xlsx import validate_workbook
 
     (tmp_path / "feeds").mkdir()
-    (tmp_path / "feeds" / "nvdcve-2.0-2024.json").write_text('{}')
+    (tmp_path / "feeds" / "nvdcve-2.0-2024.json").write_text("{}")
     xlsx_path = tmp_path / "wb.xlsx"
 
     def mock_load_workbook(*args, **kwargs):
         raise ValueError("Unexpected error")
 
     import openpyxl
+
     monkeypatch.setattr(openpyxl, "load_workbook", mock_load_workbook)
 
     result = validate_workbook(tmp_path / "feeds", xlsx_path)
@@ -2296,9 +2286,11 @@ def test_validate_workbook_general_exception(tmp_path, monkeypatch):
 
 # --- Tests for utils.py edge cases ---
 
+
 def test_feed_year_empty_string():
     """Test feed_year handles empty string."""
     from utils import feed_year
+
     assert feed_year("") is None
 
 
@@ -2310,6 +2302,7 @@ def test_feed_year_none():
 def test_normalize_with_float_string_exponent():
     """Test normalize handles float strings with exponent notation."""
     from utils import normalize
+
     assert normalize("1e5") == "100000.0"
     assert normalize("-2e3") == "-2000.0"
 
@@ -2335,9 +2328,11 @@ def test_find_best_cvss_metric_with_priority_order():
 
 # --- Tests for download_nvd.py zip_filename edge cases ---
 
+
 def test_zip_filename_with_query_params():
     """Test zip_filename strips query parameters only."""
     from download_nvd import zip_filename
+
     result = zip_filename("https://example.com/file.zip?token=abc")
     assert result == "file.zip"
 
@@ -2345,6 +2340,7 @@ def test_zip_filename_with_query_params():
 def test_zip_filename_with_fragment():
     """Test zip_filename strips fragments."""
     from download_nvd import zip_filename
+
     result = zip_filename("https://example.com/file.zip#section")
     assert result == "file.zip"
 
@@ -2352,11 +2348,13 @@ def test_zip_filename_with_fragment():
 def test_zip_filename_with_query_and_fragment():
     """Test zip_filename strips both query and fragment."""
     from download_nvd import zip_filename
+
     result = zip_filename("https://example.com/file.zip?u=abc#frag")
     assert result == "file.zip"
 
 
 # --- Tests for json_to_xlsx.py error handling ---
+
 
 def test_build_workbook_main_exception_handling(tmp_path, monkeypatch):
     """Test json_to_xlsx.main handles exceptions and returns 0 normally."""
@@ -2423,6 +2421,7 @@ def test_extract_zip_safely_empty_names(tmp_path, monkeypatch):
 
     # Create a valid ZIP first
     import zipfile
+
     empty_zip = tmp_path / "empty_names.zip"
     with zipfile.ZipFile(empty_zip, "w") as zf:
         zf.writestr("test.json", "{}")
@@ -2579,7 +2578,7 @@ def test_run_pipeline_missing_script_path(tmp_path, monkeypatch, capsys):
     project_root.mkdir()
 
     # Only create one script, missing the rest
-    (project_root / "download_nvd.py").write_text('import sys; sys.exit(0)\n')
+    (project_root / "download_nvd.py").write_text("import sys; sys.exit(0)\n")
     # Missing json_to_xlsx.py and validate_xlsx.py
 
     monkeypatch.chdir(project_root)
@@ -2589,6 +2588,7 @@ def test_run_pipeline_missing_script_path(tmp_path, monkeypatch, capsys):
     # but we can verify the script check logic exists
     # Test the missing script check directly
     from run_pipeline import run_command
+
     missing_script = project_root / "missing.py"
     result = run_command(missing_script, "Missing script")
     assert result is False
@@ -2603,7 +2603,7 @@ def test_run_pipeline_command_failure(tmp_path, monkeypatch, capsys):
 
     # Create scripts where the first succeeds but second fails
     (project_root / "download_nvd.py").write_text('print("success")\n')
-    (project_root / "json_to_xlsx.py").write_text('import sys; sys.exit(1)\n')
+    (project_root / "json_to_xlsx.py").write_text("import sys; sys.exit(1)\n")
     (project_root / "validate_xlsx.py").write_text('print("should not reach")\n')
 
     monkeypatch.chdir(project_root)
@@ -2666,9 +2666,9 @@ def test_run_pipeline_success_path(tmp_path, monkeypatch, capsys):
     project_root.mkdir()
 
     # Create all scripts that exit successfully
-    (project_root / "download_nvd.py").write_text('import sys; sys.exit(0)\n')
-    (project_root / "json_to_xlsx.py").write_text('import sys; sys.exit(0)\n')
-    (project_root / "validate_xlsx.py").write_text('import sys; sys.exit(0)\n')
+    (project_root / "download_nvd.py").write_text("import sys; sys.exit(0)\n")
+    (project_root / "json_to_xlsx.py").write_text("import sys; sys.exit(0)\n")
+    (project_root / "validate_xlsx.py").write_text("import sys; sys.exit(0)\n")
 
     # Create a fake run_pipeline.py in the test directory
     fake_file = project_root / "run_pipeline.py"
@@ -2676,7 +2676,7 @@ def test_run_pipeline_success_path(tmp_path, monkeypatch, capsys):
 
     original_file = run_pipeline.__file__
     try:
-        with patch.object(run_pipeline, '__file__', str(fake_file)):
+        with patch.object(run_pipeline, "__file__", str(fake_file)):
             result = main()
             assert result == 0
             output = capsys.readouterr().out
@@ -2695,6 +2695,7 @@ def test_run_command_os_error_edge_case(tmp_path, monkeypatch, capsys):
 
     # Mock subprocess.run to raise OSError
     import subprocess
+
     def mock_run(*args, **kwargs):
         raise OSError("Permission denied")
 
@@ -2717,7 +2718,7 @@ def test_main_json_format_with_high_finding(capsys):
 
     with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
         test_file = Path(tmpdir) / "app.py"
-        test_file.write_text('subprocess.run(cmd, shell=True)\n')
+        test_file.write_text("subprocess.run(cmd, shell=True)\n")
 
         old_argv = sys.argv
         try:
@@ -2781,7 +2782,7 @@ def test_security_scanner_main_returns_zero(capsys):
 
     with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
         test_file = Path(tmpdir) / "clean.py"
-        test_file.write_text('# Clean code\nx = 1\ny = 2\nprint(x + y)\n')
+        test_file.write_text("# Clean code\nx = 1\ny = 2\nprint(x + y)\n")
 
         old_argv = sys.argv
         try:

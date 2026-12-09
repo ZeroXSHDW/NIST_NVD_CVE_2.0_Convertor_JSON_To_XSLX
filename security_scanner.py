@@ -91,14 +91,16 @@ class SecurityScanner:
             findings.extend(self._check_formula_injection(path, content, lines))
 
         except Exception as e:
-            self.findings.append(Finding(
-                file=str(path),
-                line=0,
-                severity=Severity.LOW,
-                title="File analysis error",
-                description=f"Could not fully analyze file: {e}",
-                remediation="Manually review this file"
-            ))
+            self.findings.append(
+                Finding(
+                    file=str(path),
+                    line=0,
+                    severity=Severity.LOW,
+                    title="File analysis error",
+                    description=f"Could not fully analyze file: {e}",
+                    remediation="Manually review this file",
+                )
+            )
 
         self.findings.extend(findings)
         return findings
@@ -109,18 +111,20 @@ class SecurityScanner:
 
         for pattern, secret_type in self.SECRET_PATTERNS:
             for match in pattern.finditer(content):
-                line_num = content[:match.start()].count("\n") + 1
+                line_num = content[: match.start()].count("\n") + 1
                 # Skip if it's a test fixture or example
                 if "test" in str(path).lower() or "fixture" in str(path).lower():
                     continue
-                findings.append(Finding(
-                    file=str(path),
-                    line=line_num,
-                    severity=Severity.CRITICAL,
-                    title=f"Hardcoded {secret_type}",
-                    description="Potential hardcoded credential found",
-                    remediation="Use environment variables: os.environ.get('KEY_NAME')"
-                ))
+                findings.append(
+                    Finding(
+                        file=str(path),
+                        line=line_num,
+                        severity=Severity.CRITICAL,
+                        title=f"Hardcoded {secret_type}",
+                        description="Potential hardcoded credential found",
+                        remediation="Use environment variables: os.environ.get('KEY_NAME')",
+                    )
+                )
 
         return findings
 
@@ -135,24 +139,30 @@ class SecurityScanner:
 
             def visit_Call(self, node: ast.Call) -> None:
                 # Check for subprocess call with shell=True
-                if (isinstance(node.func, ast.Attribute) and
-                    node.func.attr in ("call", "run", "Popen", "check_output") and
-                    isinstance(node.func.value, ast.Name) and
-                    node.func.value.id == "subprocess"):
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr in ("call", "run", "Popen", "check_output")
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "subprocess"
+                ):
                     # Check for shell=True argument
                     for keyword in node.keywords:
-                        if (keyword.arg == "shell" and
-                            isinstance(keyword.value, ast.Constant) and
-                            keyword.value.value is True):
-                            self.findings.append(Finding(
-                                file=str(self.path),
-                                line=node.lineno,
-                                severity=Severity.CRITICAL,
-                                title="Shell injection risk",
-                                description="subprocess call with shell=True is vulnerable to "
-                        "command injection",
-                                remediation="Use shell=False or pass arguments as a list"
-                            ))
+                        if (
+                            keyword.arg == "shell"
+                            and isinstance(keyword.value, ast.Constant)
+                            and keyword.value.value is True
+                        ):
+                            self.findings.append(
+                                Finding(
+                                    file=str(self.path),
+                                    line=node.lineno,
+                                    severity=Severity.CRITICAL,
+                                    title="Shell injection risk",
+                                    description="subprocess call with shell=True is vulnerable to "
+                                    "command injection",
+                                    remediation="Use shell=False or pass arguments as a list",
+                                )
+                            )
                 self.generic_visit(node)
 
         SubprocessVisitor(findings, path).visit(tree)
@@ -168,16 +178,19 @@ class SecurityScanner:
                 self.path = path
 
             def visit_Call(self, node: ast.Call) -> None:
-                if (isinstance(node.func, ast.Name) and
-                    node.func.id in ("eval", "exec")):
-                    self.findings.append(Finding(
-                        file=str(self.path),
-                        line=node.lineno,
-                        severity=Severity.HIGH,
-                        title="Code injection risk",
-                        description=f"{node.func.id}() can execute arbitrary code",
-                        remediation="Avoid eval/exec; use safe alternatives like ast.literal_eval()"
-                    ))
+                if isinstance(node.func, ast.Name) and node.func.id in ("eval", "exec"):
+                    self.findings.append(
+                        Finding(
+                            file=str(self.path),
+                            line=node.lineno,
+                            severity=Severity.HIGH,
+                            title="Code injection risk",
+                            description=f"{node.func.id}() can execute arbitrary code",
+                            remediation=(
+                                "Avoid eval/exec; use safe alternatives like ast.literal_eval()"
+                            ),
+                        )
+                    )
                 self.generic_visit(node)
 
         EvalExecVisitor(findings, path).visit(tree)
@@ -194,14 +207,18 @@ class SecurityScanner:
                 is_test = "test" in str(path).lower()
                 cond = not is_test or "test" not in path.parent.name.lower()
                 if cond:
-                    findings.append(Finding(
-                        file=str(path),
-                        line=i,
-                        severity=Severity.HIGH,
-                        title="Missing request timeout",
-                        description="HTTP request without timeout can hang indefinitely",
-                        remediation="Add timeout parameter: requests.get(url, timeout=(30, 60))"
-                    ))
+                    findings.append(
+                        Finding(
+                            file=str(path),
+                            line=i,
+                            severity=Severity.HIGH,
+                            title="Missing request timeout",
+                            description="HTTP request without timeout can hang indefinitely",
+                            remediation=(
+                                "Add timeout parameter: requests.get(url, timeout=(30, 60))"
+                            ),
+                        )
+                    )
 
         return findings
 
@@ -214,24 +231,34 @@ class SecurityScanner:
             if "open(" in line:
                 # Check if it's reading from already-validated paths or local files
                 context_start = max(0, content.find(line) - 500)
-                context = content[context_start:content.find(line) + 100]
+                context = content[context_start : content.find(line) + 100]
 
                 # Skip if path comes from validated sources or is a constant
-                if any(skip in context for skip in [
-                    "json_path", "zip_path", "xlsx_path", "local_",
-                    "is_file()", "is_dir()", "exists()"
-                ]):
+                if any(
+                    skip in context
+                    for skip in [
+                        "json_path",
+                        "zip_path",
+                        "xlsx_path",
+                        "local_",
+                        "is_file()",
+                        "is_dir()",
+                        "exists()",
+                    ]
+                ):
                     continue
 
                 if "input" in line.lower() or "path" in line.lower():
-                    findings.append(Finding(
-                        file=str(path),
-                        line=i,
-                        severity=Severity.HIGH,
-                        title="Potential path traversal",
-                        description="File open with potentially user-controlled path",
-                        remediation="Validate path with resolve() and relative_to() checks"
-                    ))
+                    findings.append(
+                        Finding(
+                            file=str(path),
+                            line=i,
+                            severity=Severity.HIGH,
+                            title="Potential path traversal",
+                            description="File open with potentially user-controlled path",
+                            remediation="Validate path with resolve() and relative_to() checks",
+                        )
+                    )
 
         return findings
 
@@ -242,48 +269,72 @@ class SecurityScanner:
         # Check if file uses openpyxl for WRITING (not just reading)
         # load_workbook is read-only, so no formula injection risk there
         is_write_operation = (
-            ("Workbook()" in content or "wb.create_sheet" in content or
-             "ws.append" in content or "openpyxl.Workbook" in content) and
-            "load_workbook" not in content.replace("Workbook()", "")  # Exclude read-only usage
+            (
+                "Workbook()" in content
+                or "wb.create_sheet" in content
+                or "ws.append" in content
+                or "openpyxl.Workbook" in content
+            )
+            and "load_workbook" not in content.replace("Workbook()", "")  # Exclude read-only usage
         )
 
         if is_write_operation:
             # Check for cell data_type protection pattern - safe handling of formulas
             # The pattern: if cell.data_type == "f": cell.data_type = "s"
             has_protection = (
-                "data_type" in content and
-                ('cell.data_type == "f"' in content or "cell.data_type == 'f'" in content) and
-                ('data_type = "s"' in content or "data_type = 's'" in content)
+                "data_type" in content
+                and ('cell.data_type == "f"' in content or "cell.data_type == 'f'" in content)
+                and ('data_type = "s"' in content or "data_type = 's'" in content)
             )
 
             if not has_protection:
                 # Check if it's processing external data (CVE, Excel output)
                 is_critical_path = (
-                    "CVE" in str(path).upper() or
-                    "xlsx" in str(path).lower() or
-                    "excel" in str(path).lower()
+                    "CVE" in str(path).upper()
+                    or "xlsx" in str(path).lower()
+                    or "excel" in str(path).lower()
                 )
                 if is_critical_path:
-                    findings.append(Finding(
-                        file=str(path),
-                        line=1,
-                        severity=Severity.CRITICAL,
-                        title="Missing Excel formula injection protection",
-                        description="openpyxl writes '=' strings as formulas; "
-                             "external data could be malicious",
-                        remediation="Set cell.data_type = 's' for cells that may contain user data"
-                    ))
+                    findings.append(
+                        Finding(
+                            file=str(path),
+                            line=1,
+                            severity=Severity.CRITICAL,
+                            title="Missing Excel formula injection protection",
+                            description=(
+                                "openpyxl writes '=' strings as formulas; "
+                                "external data could be malicious"
+                            ),
+                            remediation=(
+                                "Set cell.data_type = 's' for cells that may contain user data"
+                            ),
+                        )
+                    )
 
         return findings
 
     # Directories to skip when scanning recursively (third-party code,
     # caches, and build artifacts are not part of the audited codebase)
-    EXCLUDED_DIRS: frozenset[str] = frozenset({
-        ".venv", "venv", "env", ".env",
-        "__pycache__", ".git", ".mypy_cache", ".pytest_cache",
-        ".ruff_cache", ".tox", ".nox", "node_modules",
-        "build", "dist", ".eggs", "htmlcov",
-    })
+    EXCLUDED_DIRS: frozenset[str] = frozenset(
+        {
+            ".venv",
+            "venv",
+            "env",
+            ".env",
+            "__pycache__",
+            ".git",
+            ".mypy_cache",
+            ".pytest_cache",
+            ".ruff_cache",
+            ".tox",
+            ".nox",
+            "node_modules",
+            "build",
+            "dist",
+            ".eggs",
+            "htmlcov",
+        }
+    )
 
     def scan_directory(self, path: Path) -> list[Finding]:
         """Recursively scan all Python files in directory, skipping excluded dirs."""
@@ -318,9 +369,7 @@ def format_report(
     ]
 
     # Group by severity
-    by_severity: dict[str, list[Finding]] = {
-        "critical": [], "high": [], "medium": [], "low": []
-    }
+    by_severity: dict[str, list[Finding]] = {"critical": [], "high": [], "medium": [], "low": []}
     for finding in findings:
         by_severity[finding.severity.value].append(finding)
 
@@ -328,45 +377,53 @@ def format_report(
     if by_severity["critical"]:
         lines.append("## Critical Findings")
         for f in by_severity["critical"]:
-            lines.extend([
-                f"### {f.title} - `{f.file}:{f.line}`",
-                f"- **Description:** {f.description}",
-                f"- **Remediation:** {f.remediation}",
-                ""
-            ])
+            lines.extend(
+                [
+                    f"### {f.title} - `{f.file}:{f.line}`",
+                    f"- **Description:** {f.description}",
+                    f"- **Remediation:** {f.remediation}",
+                    "",
+                ]
+            )
 
     # High findings
     if by_severity["high"]:
         lines.append("## High Severity Findings")
         for f in by_severity["high"]:
-            lines.extend([
-                f"### {f.title} - `{f.file}:{f.line}`",
-                f"- **Description:** {f.description}",
-                f"- **Remediation:** {f.remediation}",
-                ""
-            ])
+            lines.extend(
+                [
+                    f"### {f.title} - `{f.file}:{f.line}`",
+                    f"- **Description:** {f.description}",
+                    f"- **Remediation:** {f.remediation}",
+                    "",
+                ]
+            )
 
     # Medium findings
     if by_severity["medium"]:
         lines.append("## Medium Severity Findings")
         for f in by_severity["medium"]:
-            lines.extend([
-                f"### {f.title} - `{f.file}:{f.line}`",
-                f"- **Description:** {f.description}",
-                f"- **Remediation:** {f.remediation}",
-                ""
-            ])
+            lines.extend(
+                [
+                    f"### {f.title} - `{f.file}:{f.line}`",
+                    f"- **Description:** {f.description}",
+                    f"- **Remediation:** {f.remediation}",
+                    "",
+                ]
+            )
 
     # Remediation priority
-    lines.extend([
-        "## Remediation Priority",
-        "",
-        "1. Fix all **critical** findings before production deployment",
-        "2. Address all **high** severity findings",
-        "3. Review and fix **medium** severity findings",
-        "4. Consider **low** severity findings for future hardening",
-        ""
-    ])
+    lines.extend(
+        [
+            "## Remediation Priority",
+            "",
+            "1. Fix all **critical** findings before production deployment",
+            "2. Address all **high** severity findings",
+            "3. Review and fix **medium** severity findings",
+            "4. Consider **low** severity findings for future hardening",
+            "",
+        ]
+    )
 
     return "\n".join(lines)
 
@@ -374,8 +431,9 @@ def format_report(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Security scanner for Python projects")
     parser.add_argument("--path", type=Path, default=Path("."), help="Path to scan")
-    parser.add_argument("--format", choices=["text", "json", "markdown"], default="text",
-                       help="Output format")
+    parser.add_argument(
+        "--format", choices=["text", "json", "markdown"], default="text", help="Output format"
+    )
     args = parser.parse_args()
 
     scanner = SecurityScanner(args.path)
@@ -398,10 +456,10 @@ def main() -> int:
                     "severity": f.severity.value,
                     "title": f.title,
                     "description": f.description,
-                    "remediation": f.remediation
+                    "remediation": f.remediation,
                 }
                 for f in scanner.findings
-            ]
+            ],
         }
         print(json.dumps(result, indent=2))
     else:

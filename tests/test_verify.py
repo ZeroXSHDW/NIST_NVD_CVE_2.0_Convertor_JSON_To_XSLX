@@ -150,9 +150,7 @@ class TestRunCommandSafe:
 
     def test_run_command_safe_timeout(self):
         """Test run_command_safe handles timeout."""
-        returncode, _stdout, stderr = run_command_safe(
-            ["sleep", "100"], timeout=1
-        )
+        returncode, _stdout, stderr = run_command_safe(["sleep", "100"], timeout=1)
         assert returncode == -1
         assert "timed out" in stderr
 
@@ -234,9 +232,7 @@ class TestCheckPipelineScriptSyntaxMissingFiles:
     def test_check_pipeline_script_syntax_missing(self, tmp_path):
         """Test check_pipeline_script_syntax reports missing scripts."""
         # Patch the script paths to point to non-existent files
-        with patch.object(
-            sys.modules["verify"], "PROJECT_ROOT", tmp_path
-        ):
+        with patch.object(sys.modules["verify"], "PROJECT_ROOT", tmp_path):
             result = check_pipeline_script_syntax()
 
         assert result.passed is False
@@ -516,9 +512,7 @@ class TestEdgeCases:
         """Test add_result preserves result details."""
         summary = VerificationSummary()
         details = ["detail1", "detail2"]
-        result = VerificationResult(
-            name="test", passed=True, message="OK", details=details
-        )
+        result = VerificationResult(name="test", passed=True, message="OK", details=details)
         add_result(summary, result)
 
         assert summary.results[0].details == details

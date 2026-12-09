@@ -94,6 +94,7 @@ def main() -> int:
 **b) Each child script (`download_nvd.py`, `json_to_xlsx.py`, `validate_xlsx.py`)** should at startup read these env vars and override their module-level defaults:
 ```python
 import os
+
 DATA_DIR = Path(os.getenv("PYTHON_NVD_DATA_DIR", PROJECT_ROOT / "nvd_data"))
 ```
 - This is backward compatible: env vars not set → existing behavior

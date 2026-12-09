@@ -48,6 +48,7 @@ class VerificationMode(Enum):
 @dataclass
 class VerificationResult:
     """Result of a single verification check."""
+
     name: str
     passed: bool
     message: str = ""
@@ -57,6 +58,7 @@ class VerificationResult:
 @dataclass
 class VerificationSummary:
     """Overall verification summary."""
+
     total_checks: int = 0
     passed: int = 0
     failed: int = 0
@@ -421,8 +423,15 @@ def check_column_structure() -> VerificationResult:
                     continue  # Empty sheet (no CVEs for that year)
 
                 headers = [cell.value for cell in ws[1]]
-                expected = ["CVE ID", "Description (EN)", "Published Date", "Last Modified Date",
-                           "Base Score", "Severity", "CVSS Vector"]
+                expected = [
+                    "CVE ID",
+                    "Description (EN)",
+                    "Published Date",
+                    "Last Modified Date",
+                    "Base Score",
+                    "Severity",
+                    "CVSS Vector",
+                ]
 
                 if headers != expected:
                     result.message = f"Sheet {sheet_name}: column mismatch"
@@ -689,21 +698,19 @@ def main() -> int:
         description="Comprehensive verification tool for NIST NVD CVE Convertor"
     )
     parser.add_argument(
-        "--mode", "-m",
+        "--mode",
+        "-m",
         choices=["quick", "full", "ci", "help"],
         default="quick",
-        help="Verification mode (default: quick)"
+        help="Verification mode (default: quick)",
     )
+    parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
     parser.add_argument(
-        "--verbose", "-v",
-        action="store_true",
-        help="Verbose output"
-    )
-    parser.add_argument(
-        "--output", "-o",
+        "--output",
+        "-o",
         choices=["text", "json", "junit"],
         default="text",
-        help="Output format (default: text)"
+        help="Output format (default: text)",
     )
 
     args = parser.parse_args()
@@ -722,17 +729,12 @@ def main() -> int:
                 "total": summary.total_checks,
                 "passed": summary.passed,
                 "failed": summary.failed,
-                "success_rate": f"{summary.success_rate:.2%}"
+                "success_rate": f"{summary.success_rate:.2%}",
             },
             "checks": [
-                {
-                    "name": r.name,
-                    "passed": r.passed,
-                    "message": r.message,
-                    "details": r.details
-                }
+                {"name": r.name, "passed": r.passed, "message": r.message, "details": r.details}
                 for r in summary.results
-            ]
+            ],
         }
         print(json.dumps(ci_output, indent=2))
     else:
@@ -746,14 +748,9 @@ def main() -> int:
                 "failed": summary.failed,
                 "success_rate": summary.success_rate,
                 "checks": [
-                    {
-                        "name": r.name,
-                        "passed": r.passed,
-                        "message": r.message,
-                        "details": r.details
-                    }
+                    {"name": r.name, "passed": r.passed, "message": r.message, "details": r.details}
                     for r in summary.results
-                ]
+                ],
             }
             print(json.dumps(output, indent=2))
         else:

@@ -143,7 +143,8 @@ def normalize(val: Any) -> str:
 
 
 def extract_english_description(
-    descriptions: Any, /,
+    descriptions: Any,
+    /,
 ) -> str:
     """
     Extract the first English description from a list of description dicts.
@@ -319,5 +320,3 @@ INDEX_COLUMNS: list[tuple[str, str]] = [
     ("baseScore", "Base Score"),
     ("summary", "Summary (Short Description)"),
 ]
-
-

@@ -113,7 +113,7 @@ class TestSecurityScannerSubprocess:
         """Test detection of subprocess with shell=True."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
-            test_file.write_text('subprocess.run(cmd, shell=True)\n')
+            test_file.write_text("subprocess.run(cmd, shell=True)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -134,7 +134,7 @@ class TestSecurityScannerSubprocess:
         """Test that shell=False is not flagged."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
-            test_file.write_text('subprocess.run(cmd, shell=False)\n')
+            test_file.write_text("subprocess.run(cmd, shell=False)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -148,7 +148,7 @@ class TestSecurityScannerEvalExec:
         """Test detection of eval() usage."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
-            test_file.write_text('result = eval(user_input)\n')
+            test_file.write_text("result = eval(user_input)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -158,7 +158,7 @@ class TestSecurityScannerEvalExec:
         """Test detection of exec() usage."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
-            test_file.write_text('exec(malicious_code)\n')
+            test_file.write_text("exec(malicious_code)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -168,7 +168,7 @@ class TestSecurityScannerEvalExec:
         """Test file with no eval/exec usage."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "utils.py"
-            test_file.write_text('result = int(x)\n')
+            test_file.write_text("result = int(x)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -182,7 +182,7 @@ class TestSecurityScannerUnsafeRequests:
         """Test detection of requests.get without timeout."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "api.py"
-            test_file.write_text('response = requests.get(url)\n')
+            test_file.write_text("response = requests.get(url)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -192,7 +192,7 @@ class TestSecurityScannerUnsafeRequests:
         """Test detection of requests.post without timeout."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "api.py"
-            test_file.write_text('requests.post(url, data=payload)\n')
+            test_file.write_text("requests.post(url, data=payload)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -202,7 +202,7 @@ class TestSecurityScannerUnsafeRequests:
         """Test that timeout is present, no warning."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "api.py"
-            test_file.write_text('requests.get(url, timeout=30)\n')
+            test_file.write_text("requests.get(url, timeout=30)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -226,7 +226,7 @@ class TestSecurityScannerPathOperations:
         """Test that validated paths are not flagged."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
-            test_file.write_text('if json_path.is_file():\n    open(json_path)\n')
+            test_file.write_text("if json_path.is_file():\n    open(json_path)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -237,7 +237,7 @@ class TestSecurityScannerPathOperations:
         """Test that Path objects with validation are not flagged."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "script.py"
-            test_file.write_text('if zip_path.is_file():\n    open(zip_path)\n')
+            test_file.write_text("if zip_path.is_file():\n    open(zip_path)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -251,10 +251,10 @@ class TestSecurityScannerFormulaInjection:
         """Test that proper formula protection is recognized."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "xlsx_writer.py"
-            test_file.write_text('''
+            test_file.write_text("""
 if cell.data_type == "f":
     cell.data_type = "s"
-''')
+""")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -265,11 +265,11 @@ if cell.data_type == "f":
         """Test detection of openpyxl without formula protection."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "vulnerable_xlsx.py"
-            test_file.write_text('''
+            test_file.write_text("""
 wb = Workbook()
 ws = wb.active
 ws.append(row)
-''')
+""")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -280,7 +280,7 @@ ws.append(row)
         """Test that read-only openpyxl usage is safe."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "validator.py"
-            test_file.write_text('wb = load_workbook(path)\n')
+            test_file.write_text("wb = load_workbook(path)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -332,7 +332,7 @@ class TestScanDirectory:
         """Test that scanner skips itself."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             fake_scanner = Path(tmpdir) / "security_scanner.py"
-            fake_scanner.write_text('subprocess.run(cmd, shell=True)\n')
+            fake_scanner.write_text("subprocess.run(cmd, shell=True)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             result = scanner.scan_path(fake_scanner)
@@ -395,8 +395,8 @@ class TestScannerIntegration:
 
             # Create multiple files with issues
             (source_dir / "app.py").write_text('token = "secret"\n')
-            (source_dir / "utils.py").write_text('subprocess.run(cmd, shell=True)\n')
-            (source_dir / "handler.py").write_text('eval(user_input)\n')
+            (source_dir / "utils.py").write_text("subprocess.run(cmd, shell=True)\n")
+            (source_dir / "handler.py").write_text("eval(user_input)\n")
 
             scanner = SecurityScanner(source_dir)
             scanner.scan_directory(source_dir)
@@ -422,7 +422,7 @@ class TestEdgeCases:
         """Test scanning a file with syntax errors."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             bad_file = Path(tmpdir) / "bad.py"
-            bad_file.write_text('def broken(:\n')
+            bad_file.write_text("def broken(:\n")
 
             # Should not crash, just return empty findings
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
@@ -461,11 +461,11 @@ class TestEdgeCases:
         """Test detection with complex secret patterns."""
         with tempfile.TemporaryDirectory(prefix="scanner_") as tmpdir:
             test_file = Path(tmpdir) / "config.py"
-            test_file.write_text('''
+            test_file.write_text("""
 # Configuration with secrets
 TOKEN = "ghp_secret123"
 API_KEY = "sk-12345abcdef"
-''')
+""")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             findings = scanner.scan_path(test_file)
@@ -508,12 +508,14 @@ class TestErrorHandling:
             test_file.write_text('print("hello")\n')
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
+
             # Monkeypatch open to raise OSError
             def mock_read_text(*args, **kwargs):
                 raise OSError("Permission denied")
 
             import unittest.mock as mock
-            with mock.patch.object(Path, 'read_text', mock_read_text):
+
+            with mock.patch.object(Path, "read_text", mock_read_text):
                 scanner.scan_path(test_file)
 
             # Error should be added to scanner.findings
@@ -543,7 +545,7 @@ class TestScannerPathAttribute:
             file1.write_text('token = "secret"\n')
 
             file2 = Path(tmpdir) / "utils.py"
-            file2.write_text('subprocess.run(cmd, shell=True)\n')
+            file2.write_text("subprocess.run(cmd, shell=True)\n")
 
             scanner = SecurityScanner(Path("/tmp/xlsx_project"))
             scanner.scan_path(file1)

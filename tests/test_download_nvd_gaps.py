@@ -100,13 +100,13 @@ class TestCollectFeedLinksEdgeCases:
 
     def test_collect_feed_links_non_string_href(self):
         """Test collect_feed_links skips non-string href (line 76)."""
-        html = '<a href=123>invalid</a>'
+        html = "<a href=123>invalid</a>"
         links = collect_feed_links(html)
         assert links == []
 
     def test_collect_feed_links_with_none_href(self):
         """Test collect_feed_links handles None href gracefully."""
-        html = '<a>no href</a>'
+        html = "<a>no href</a>"
         links = collect_feed_links(html)
         assert links == []
 
@@ -245,10 +245,11 @@ class TestDownloadAndExtractFeedsMainFlow:
 
     def test_download_and_extract_feeds_no_links_found(self, tmp_path, monkeypatch):
         """Test download_and_extract_feeds handles empty feed links (lines 212-215)."""
+
         def mock_get(*args, **kwargs):
             resp = Mock()
             resp.raise_for_status.return_value = None
-            resp.text = '<html><body>No feeds here</body></html>'
+            resp.text = "<html><body>No feeds here</body></html>"
             return resp
 
         monkeypatch.setattr("download_nvd.requests.get", mock_get)
@@ -273,10 +274,10 @@ class TestDownloadAndExtractFeedsMainFlow:
         def mock_get(*args, **kwargs):
             resp = Mock()
             resp.raise_for_status.return_value = None
-            resp.text = '''
+            resp.text = """
             <a href="/feeds/json/cve/2.0/nvdcve-2.0-2023.json.zip">2023</a>
             <a href="/feeds/json/cve/2.0/nvdcve-2.0-modified.json.zip">modified</a>
-            '''
+            """
             return resp
 
         monkeypatch.setattr("download_nvd.requests.get", mock_get)
@@ -362,7 +363,7 @@ class TestMainBlock:
 
         monkeypatch.setattr(download_nvd, "download_and_extract_feeds", lambda: True)
         # Simulate running as main
-        with patch.object(sys, 'exit'):
+        with patch.object(sys, "exit"):
             download_nvd.download_and_extract_feeds()
             # If it returns True, sys.exit(0) would be called
             # The actual __main__ block does: sys.exit(0 if download_and_extract_feeds() else 1)
