@@ -5,12 +5,9 @@ Tests coverage: Basic tests for test_coverage functions.
 
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 from unittest.mock import patch
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -34,7 +31,7 @@ class TestRunCommand:
 
     def test_run_command_failure(self):
         """Test run_command with failing command."""
-        returncode, stdout, stderr = run_command(["python3", "-c", "import sys; sys.exit(1)"])
+        returncode, _stdout, _stderr = run_command(["python3", "-c", "import sys; sys.exit(1)"])
         assert returncode == 1
 
     def test_run_command_command_not_found(self):
@@ -45,7 +42,7 @@ class TestRunCommand:
 
     def test_run_command_capture_true(self):
         """Test run_command with capture=True (default)."""
-        returncode, stdout, stderr = run_command(["echo", "test"], capture=True)
+        returncode, stdout, _stderr = run_command(["echo", "test"], capture=True)
         assert returncode == 0
         assert "test" in stdout
 
@@ -80,7 +77,7 @@ class TestConfiguration:
             "run_pipeline",
             "security_scanner",
         ]
-        assert MODULES == expected_modules
+        assert expected_modules == MODULES
 
 
 class TestModuleCoverage:
@@ -88,8 +85,15 @@ class TestModuleCoverage:
 
     def test_all_modules_present_in_modules_list(self):
         """Test that all main modules are in the MODULES list."""
-        expected = ["download_nvd", "json_to_xlsx", "utils", "validate_xlsx", "run_pipeline", "security_scanner"]
-        assert MODULES == expected
+        expected = [
+            "download_nvd",
+            "json_to_xlsx",
+            "utils",
+            "validate_xlsx",
+            "run_pipeline",
+            "security_scanner",
+        ]
+        assert expected == MODULES
 
     def test_modules_have_expected_structure(self):
         """Test that module names are properly formatted."""

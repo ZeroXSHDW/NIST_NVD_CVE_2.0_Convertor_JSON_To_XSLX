@@ -25,7 +25,6 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 # Project paths
 PROJECT_ROOT = Path(__file__).parent
@@ -77,7 +76,7 @@ def check_coverage_threshold(verbose: bool = False) -> bool:
         "--cov-report=json",
     ]
 
-    returncode, stdout, stderr = run_command(cmd)
+    returncode, _stdout, stderr = run_command(cmd)
 
     if returncode != 0:
         print(f"✗ Tests failed: {stderr[:200]}")
@@ -86,7 +85,7 @@ def check_coverage_threshold(verbose: bool = False) -> bool:
     # Read coverage.json
     if COVERAGE_FILE.exists():
         try:
-            with open(COVERAGE_FILE, "r") as f:
+            with open(COVERAGE_FILE) as f:
                 coverage_data = json.load(f)
 
             percent_covered = coverage_data.get("totals", {}).get("percent_covered", 0)
@@ -101,7 +100,7 @@ def check_coverage_threshold(verbose: bool = False) -> bool:
                     print(f"✗ Coverage below threshold ({percent_covered:.1f}% < {MIN_COVERAGE}%)")
                     return False
             else:
-                print(f"✗ Could not parse coverage percentage")
+                print("✗ Could not parse coverage percentage")
                 return False
 
         except (json.JSONDecodeError, KeyError) as e:
@@ -130,17 +129,17 @@ def run_full_coverage_analysis() -> bool:
         "-v",
     ]
 
-    returncode, stdout, stderr = run_command(cmd)
+    returncode, _stdout, stderr = run_command(cmd)
 
     if returncode != 0:
-        print(f"Tests failed:")
+        print("Tests failed:")
         print(stderr[:500])
         return False
 
     # Parse and display coverage summary
     if COVERAGE_FILE.exists():
         try:
-            with open(COVERAGE_FILE, "r") as f:
+            with open(COVERAGE_FILE) as f:
                 coverage_data = json.load(f)
 
             totals = coverage_data.get("totals", {})
@@ -157,7 +156,8 @@ def run_full_coverage_analysis() -> bool:
             print(f"Missing Lines:    {missing_lines}")
             print(f"Coverage:         {percent_covered:.1f}%")
             print(f"Threshold:        {MIN_COVERAGE}%")
-            print(f"Status:           {'✓ PASSED' if percent_covered >= MIN_COVERAGE else '✗ FAILED'}")
+            status = "✓ PASSED" if percent_covered >= MIN_COVERAGE else "✗ FAILED"
+            print(f"Status:           {status}")
             print("=" * 60)
 
             # Per-module breakdown
@@ -197,11 +197,11 @@ def generate_coverage_report() -> bool:
         "--cov-report=json",
     ]
 
-    returncode, stdout, stderr = run_command(cmd, capture=False)
+    returncode, _stdout, stderr = run_command(cmd, capture=False)
 
     if returncode == 0:
         print("\n✓ Reports generated successfully:")
-        print(f"  - Terminal: (see output above)")
+        print("  - Terminal: (see output above)")
         print(f"  - HTML:     {HTML_COV_DIR}/index.html")
         print(f"  - JSON:     {COVERAGE_FILE}")
         return True
@@ -223,7 +223,7 @@ def run_tests_with_coverage() -> bool:
         "-v",
     ]
 
-    returncode, stdout, stderr = run_command(cmd, capture=False)
+    returncode, _stdout, _stderr = run_command(cmd, capture=False)
 
     return returncode == 0
 
