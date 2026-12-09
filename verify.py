@@ -737,6 +737,7 @@ def main() -> int:
             ],
         }
         print(json.dumps(ci_output, indent=2))
+        return 0
     else:
         summary = verify_full(mode == VerificationMode.FULL)
 
@@ -782,6 +783,7 @@ def main() -> int:
             else:
                 print(f"\n✅ VERIFICATION SUCCESSFUL: All {summary.total_checks} checks passed")
                 return 0
+        return 0
 
 
 if __name__ == "__main__":

@@ -61,7 +61,7 @@ class TestExtractZipSafelyEdgeCases:
 
         def mock_zipfile_init(path, mode):
             z = original_zipfile(path, mode)
-            z.infolist = Mock(return_value=mock_infolist)
+            z.infolist = Mock(return_value=mock_infolist)  # type: ignore
             return z
 
         monkeypatch.setattr(zipfile, "ZipFile", mock_zipfile_init)

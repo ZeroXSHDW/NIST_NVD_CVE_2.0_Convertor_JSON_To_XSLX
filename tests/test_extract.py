@@ -2431,7 +2431,7 @@ def test_extract_zip_safely_empty_names(tmp_path, monkeypatch):
 
     def mock_zipfile(*args, **kwargs):
         z = original_zipfile(*args, **kwargs)
-        z.namelist = lambda: []  # Return empty list - triggers line 113
+        z.namelist = lambda: []  # type: ignore
         return z
 
     monkeypatch.setattr("download_nvd.zipfile.ZipFile", mock_zipfile)
