@@ -180,19 +180,35 @@ def test_json_to_xlsx_with_severity_filter():
     # Test will fail initially - no filter implemented
     data_dir = tmp_path / "feeds"
     data_dir.mkdir()
-    
-    (data_dir / "nvdcve-2.0-2024.json").write_text(json.dumps({
-        "vulnerabilities": [
-            {"cve": {"id": "CVE-2024-LOW", "descriptions": [...], "metrics": {...}, 
-                    "impact": {"baseMetricV3": {"cvssData": {"baseSeverity": "LOW"}}}}},
-            {"cve": {"id": "CVE-2024-HIGH", "descriptions": [...], "metrics": {...},
-                    "impact": {"baseMetricV3": {"cvssData": {"baseSeverity": "HIGH"}}}}},
-        ]
-    }))
-    
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-LOW",
+                            "descriptions": [...],
+                            "metrics": {...},
+                            "impact": {"baseMetricV3": {"cvssData": {"baseSeverity": "LOW"}}},
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-HIGH",
+                            "descriptions": [...],
+                            "metrics": {...},
+                            "impact": {"baseMetricV3": {"cvssData": {"baseSeverity": "HIGH"}}},
+                        }
+                    },
+                ]
+            }
+        )
+    )
+
     out = tmp_path / "filtered.xlsx"
     build_workbook(data_dir=data_dir, output_file=out, severity_filter=["HIGH", "CRITICAL"])
-    
+
     wb = load_workbook(out)
     # Assert only HIGH/CRITICAL CVEs present
 ```
