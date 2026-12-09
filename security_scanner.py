@@ -276,9 +276,20 @@ class SecurityScanner:
 
         return findings
 
+    # Directories to skip when scanning recursively (third-party code,
+    # caches, and build artifacts are not part of the audited codebase)
+    EXCLUDED_DIRS: frozenset[str] = frozenset({
+        ".venv", "venv", "env", ".env",
+        "__pycache__", ".git", ".mypy_cache", ".pytest_cache",
+        ".ruff_cache", ".tox", ".nox", "node_modules",
+        "build", "dist", ".eggs", "htmlcov",
+    })
+
     def scan_directory(self, path: Path) -> list[Finding]:
-        """Recursively scan all Python files in directory."""
+        """Recursively scan all Python files in directory, skipping excluded dirs."""
         for py_file in path.rglob("*.py"):
+            if any(part in self.EXCLUDED_DIRS for part in py_file.parts):
+                continue
             self.scan_path(py_file)
         return self.findings
 
