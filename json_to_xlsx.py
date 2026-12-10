@@ -103,6 +103,8 @@ def write_year_sheet(
     vulns: list[dict[str, Any]],
     master_index: list[dict[str, Any]],
     seen_cves: set[str],
+    severity_filter: list[str] | None = None,
+    date_range: tuple[str, str] | None = None,
 ) -> None:
     """Write one annual sheet and extend master_index with its CVEs.
 
@@ -110,6 +112,15 @@ def write_year_sheet(
     workbook never contains duplicate CVE rows. Entries without a CVE ID are
     still written to the sheet for data tolerance, but do not register in
     seen_cves and are excluded from the INDEX.
+
+    Args:
+        wb: Workbook to write to.
+        year: Year label for the sheet.
+        vulns: List of vulnerability dictionaries.
+        master_index: Accumulator for index entries.
+        seen_cves: Set of already-seen CVE IDs.
+        severity_filter: Optional list of severity levels to include (e.g., ["HIGH", "CRITICAL"]).
+        date_range: Optional tuple of (start_date, end_date) in YYYY-MM-DD format.
     """
     ws = wb.create_sheet(title=year)
     headers = [header for _, header in COLUMNS]
@@ -123,6 +134,17 @@ def write_year_sheet(
         extracted = extract_entry(cve_entry if isinstance(cve_entry, dict) else {})
 
         cve_id = str(extracted["cve_id"])
+
+        # Apply severity filter
+        if severity_filter and extracted["severity"] not in severity_filter:
+            continue
+
+        # Apply date range filter (on extracted published date)
+        if date_range and extracted["published"]:
+            pub_date = str(extracted["published"])
+            start_date, end_date = date_range
+            if not (start_date <= pub_date[:10] <= end_date):
+                continue
 
         # Check for duplicates and add to seen_cves
         if cve_id:
@@ -182,7 +204,12 @@ def collect_feed_files(data_dir: Path) -> list[Path]:
     ]
 
 
-def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -> Path:
+def build_workbook(
+    data_dir: Path = DATA_DIR,
+    output_file: Path = OUTPUT_FILE,
+    severity_filter: list[str] | None = None,
+    date_range: tuple[str, str] | None = None,
+) -> Path:
     """
     Build the compiled XLSX from yearly NVD JSON feeds under data_dir.
 
@@ -192,6 +219,10 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
     Args:
         data_dir: Directory containing NVD JSON feed files.
         output_file: Path where the output XLSX will be saved.
+        severity_filter: Optional list of severity levels to include (e.g., ["HIGH", "CRITICAL"]).
+          If None, all CVEs are included.
+        date_range: Optional tuple of (start_date, end_date) in YYYY-MM-DD format.
+          If None, no date filtering is applied.
 
     Returns:
         Path to the created workbook.
@@ -219,7 +250,15 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
         if year is None:
             continue
         print(f"Processing {year}...")
-        write_year_sheet(wb, year, load_vulnerabilities(json_path), master_index, seen_cves)
+        write_year_sheet(
+            wb,
+            year,
+            load_vulnerabilities(json_path),
+            master_index,
+            seen_cves,
+            severity_filter=severity_filter,
+            date_range=date_range,
+        )
 
     print("Creating Master INDEX sheet...")
     write_index_sheet(wb, master_index)

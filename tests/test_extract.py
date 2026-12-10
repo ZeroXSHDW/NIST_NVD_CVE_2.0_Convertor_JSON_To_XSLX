@@ -2842,3 +2842,244 @@ def test_download_nvd_main_block_failure(tmp_path, monkeypatch):
     except SystemExit as e:
         sys.stdout = old_stdout
         assert e.code == 1
+
+
+def test_build_workbook_with_severity_filter(tmp_path):
+    """Test filter_by_severity removes low severity CVEs when filter is provided."""
+    # Arrange - Create test data with different severities
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-LOW1",
+                            "descriptions": [{"lang": "en", "value": "Low severity 1"}],
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {
+                                            "baseScore": 3.5,
+                                            "baseSeverity": "LOW",
+                                            "vectorString": (
+                                                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+                                            ),
+                                        },
+                                    }
+                                ]
+                            },
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-MEDIUM1",
+                            "descriptions": [{"lang": "en", "value": "Medium severity 1"}],
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {
+                                            "baseScore": 5.5,
+                                            "baseSeverity": "MEDIUM",
+                                            "vectorString": (
+                                                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N"
+                                            ),
+                                        },
+                                    }
+                                ]
+                            },
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-HIGH1",
+                            "descriptions": [{"lang": "en", "value": "High severity 1"}],
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {
+                                            "baseScore": 7.5,
+                                            "baseSeverity": "HIGH",
+                                            "vectorString": (
+                                                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L"
+                                            ),
+                                        },
+                                    }
+                                ]
+                            },
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-CRITICAL1",
+                            "descriptions": [{"lang": "en", "value": "Critical severity 1"}],
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {
+                                            "baseScore": 9.8,
+                                            "baseSeverity": "CRITICAL",
+                                            "vectorString": (
+                                                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+                                            ),
+                                        },
+                                    }
+                                ]
+                            },
+                        }
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Act - Build workbook with severity filter
+    out = tmp_path / "filtered.xlsx"
+    build_workbook(
+        data_dir=data_dir, output_file=out, severity_filter=["HIGH", "CRITICAL"]
+    )
+
+    # Assert - Only HIGH and CRITICAL CVEs present
+    wb = load_workbook(out)
+    try:
+        ws = wb["INDEX"]
+        cve_ids = []
+        for row in ws.iter_rows(min_row=2, max_col=1, values_only=True):
+            if row and row[0]:
+                cve_ids.append(str(row[0]))
+
+        assert "CVE-2024-LOW1" not in cve_ids
+        assert "CVE-2024-MEDIUM1" not in cve_ids
+        assert "CVE-2024-HIGH1" in cve_ids
+        assert "CVE-2024-CRITICAL1" in cve_ids
+    finally:
+        wb.close()
+
+
+def test_build_workbook_with_severity_filter_none(tmp_path):
+    """Test no filtering when severity_filter is None."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-001",
+                            "descriptions": [{"lang": "en", "value": "Test"}],
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {"baseScore": 5.0, "baseSeverity": "MEDIUM"},
+                                    }
+                                ]
+                            },
+                        }
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "all.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out, severity_filter=None)
+
+    wb = load_workbook(out)
+    try:
+        ws = wb["INDEX"]
+        cve_ids = []
+        for row in ws.iter_rows(min_row=2, max_col=1, values_only=True):
+            if row and row[0]:
+                cve_ids.append(str(row[0]))
+        assert "CVE-2024-001" in cve_ids
+    finally:
+        wb.close()
+
+
+def test_build_workbook_with_date_range(tmp_path):
+    """Test build_workbook filters CVEs by date range."""
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-OLD",
+                            "published": "2023-01-15T00:00:00.000",
+                            "descriptions": [{"lang": "en", "value": "Old CVE"}],
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {
+                                            "baseScore": 5.0,
+                                            "baseSeverity": "MEDIUM",
+                                            "vectorString": (
+                                                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N"
+                                            ),
+                                        },
+                                    }
+                                ]
+                            },
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-NEW",
+                            "published": "2024-06-15T00:00:00.000",
+                            "descriptions": [{"lang": "en", "value": "New CVE"}],
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {
+                                            "baseScore": 7.0,
+                                            "baseSeverity": "HIGH",
+                                            "vectorString": (
+                                                "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L"
+                                            ),
+                                        },
+                                    }
+                                ]
+                            },
+                        }
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Act
+    out = tmp_path / "filtered.xlsx"
+    start_date = "2024-01-01"
+    end_date = "2024-12-31"
+    build_workbook(data_dir=data_dir, output_file=out, date_range=(start_date, end_date))
+
+    # Assert
+    wb = load_workbook(out)
+    try:
+        ws = wb["INDEX"]
+        cve_ids = []
+        for row in ws.iter_rows(min_row=2, max_col=1, values_only=True):
+            if row and row[0]:
+                cve_ids.append(str(row[0]))
+
+        assert "CVE-2024-OLD" not in cve_ids
+        assert "CVE-2024-NEW" in cve_ids
+    finally:
+        wb.close()
