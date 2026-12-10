@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -656,7 +657,7 @@ class TestCheckTestCoverageEdgeCases:
     def test_check_test_coverage_handles_missing_percent_key(self, tmp_path, monkeypatch):
         """Test check_test_coverage handles missing percent_covered key."""
         coverage_file = tmp_path / "coverage.json"
-        coverage_data = {"totals": {}}  # Missing percent_covered
+        coverage_data: dict[str, Any] = {"totals": {}}  # Missing percent_covered
         coverage_file.write_text(json.dumps(coverage_data))
 
         with patch.object(sys.modules["verify"], "COVERAGE_FILE", coverage_file):
@@ -736,7 +737,7 @@ class TestCheckXlsxStructureEdgeCases:
         # Create a workbook without INDEX sheet
         wb = Workbook()
         ws = wb.active
-        ws.title = "Data"
+        ws.title = "Data"  # type: ignore[union-attr]
         xlsx_path = tmp_path / "test.xlsx"
         wb.save(xlsx_path)
         wb.close()
@@ -753,7 +754,7 @@ class TestCheckXlsxStructureEdgeCases:
 
         wb = Workbook()
         ws1 = wb.active
-        ws1.title = "Data"
+        ws1.title = "Data"  # type: ignore[union-attr]
         wb.create_sheet("INDEX")
         xlsx_path = tmp_path / "test.xlsx"
         wb.save(xlsx_path)
@@ -775,8 +776,8 @@ class TestCheckXlsxStructureWrongHeaders:
 
         wb = Workbook()
         ws = wb.active
-        ws.title = "INDEX"
-        ws.append(["Wrong", "Headers"])
+        ws.title = "INDEX"  # type: ignore[union-attr]
+        ws.append(["Wrong", "Headers"])  # type: ignore[union-attr]
         xlsx_path = tmp_path / "test.xlsx"
         wb.save(xlsx_path)
         wb.close()
@@ -800,7 +801,7 @@ class TestCheckNoFormulaInjectionEdgeCases:
         wb = Workbook()
         ws = wb.active
         # Formula-like string that should be stored as text
-        ws.append(["CVE-2024-1", '=1+1'])
+        ws.append(["CVE-2024-1", "=1+1"])  # type: ignore[union-attr]
         xlsx_path = tmp_path / "test.xlsx"
         wb.save(xlsx_path)
         wb.close()
@@ -822,10 +823,10 @@ class TestCheckDuplicateCvesEdgeCases:
 
         wb = Workbook()
         ws = wb.active
-        ws.title = "INDEX"
-        ws.append(["CVE ID", "Year", "Severity", "Score", "Summary"])
-        ws.append(["CVE-2024-001", "2024", "HIGH", "9.8", "Test 1"])
-        ws.append(["CVE-2024-001", "2024", "MEDIUM", "5.0", "Test 2"])  # Duplicate
+        ws.title = "INDEX"  # type: ignore[union-attr]
+        ws.append(["CVE ID", "Year", "Severity", "Score", "Summary"])  # type: ignore[union-attr]
+        ws.append(["CVE-2024-001", "2024", "HIGH", "9.8", "Test 1"])  # type: ignore[union-attr]
+        ws.append(["CVE-2024-001", "2024", "MEDIUM", "5.0", "Test 2"])  # type: ignore[union-attr]
         xlsx_path = tmp_path / "test.xlsx"
         wb.save(xlsx_path)
         wb.close()
@@ -846,10 +847,10 @@ class TestCheckColumnStructureEdgeCases:
 
         wb = Workbook()
         ws = wb.active
-        ws.title = "2024"
-        ws.append(["Wrong", "Columns", "Here"])
+        ws.title = "2024"  # type: ignore[union-attr]
+        ws.append(["Wrong", "Columns", "Here"])  # type: ignore[union-attr]
         # Add data row so max_row > 1
-        ws.append(["CVE-1", "Test CVE", "2024-01-01", "2024-01-01", 5.0, "MEDIUM", "Vector"])
+        ws.append(["CVE-1", "Test CVE", "2024-01-01", "2024-01-01", 5.0, "MEDIUM", "Vector"])  # type: ignore[union-attr]
         xlsx_path = tmp_path / "test.xlsx"
         wb.save(xlsx_path)
         wb.close()
@@ -867,7 +868,7 @@ class TestCheckColumnStructureEdgeCases:
 
         wb = Workbook()
         ws = wb.active
-        ws.title = "INDEX"
+        ws.title = "INDEX"  # type: ignore[union-attr]
         # Create empty year sheet (header only)
         wb.create_sheet("2024")
         xlsx_path = tmp_path / "test.xlsx"
@@ -922,7 +923,7 @@ class TestVerifyCiMode:
         from verify import verify_full
 
         summary = verify_full()
-        ci_output = {
+        ci_output: dict[str, Any] = {
             "summary": {
                 "total": summary.total_checks,
                 "passed": summary.passed,

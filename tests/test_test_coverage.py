@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,19 +134,19 @@ class TestCoverageJsonParsing:
 
     def test_coverage_json_with_integer_percent(self):
         """Test coverage JSON with integer percent_covered."""
-        coverage_data = {"totals": {"percent_covered": 85}}
+        coverage_data: dict[str, Any] = {"totals": {"percent_covered": 85}}
         percent = coverage_data.get("totals", {}).get("percent_covered", 0)
         assert percent == 85
 
     def test_coverage_json_missing_totals(self):
         """Test coverage JSON with missing totals."""
-        coverage_data = {"files": {}}
+        coverage_data: dict[str, Any] = {"files": {}}
         percent = coverage_data.get("totals", {}).get("percent_covered", 0)
         assert percent == 0
 
     def test_coverage_json_missing_percent(self):
         """Test coverage JSON with missing percent_covered."""
-        coverage_data = {"totals": {}}
+        coverage_data: dict[str, Any] = {"totals": {}}
         percent = coverage_data.get("totals", {}).get("percent_covered", 0)
         assert percent == 0
 
@@ -162,7 +163,7 @@ class TestTestCoverageScript:
         """Test that test_coverage.py is valid Python."""
         script_path = ROOT / "test_coverage.py"
         source = script_path.read_text()
-        compile(source, str(script_path), 'exec')
+        compile(source, str(script_path), "exec")
         # Should not raise SyntaxError
 
     def test_min_coverage_is_80_percent(self):

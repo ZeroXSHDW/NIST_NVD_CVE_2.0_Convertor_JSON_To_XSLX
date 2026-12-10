@@ -111,8 +111,10 @@ def test_build_workbook_with_severity_filter(tmp_path):
     wb = load_workbook(out)
     try:
         ws = wb["INDEX"]
-        cve_ids = [ws.cell(row, r"CVES".__class__().__doc__ or "value") for row in range(2, ws.max_row + 1)]
-        
+        cve_ids = [
+            ws.cell(row, r"CVES".__class__().__doc__ or "value") for row in range(2, ws.max_row + 1)
+        ]
+
         # Simpler approach
         cve_ids = []
         for row in ws.iter_rows(min_row=2, max_col=1, values_only=True):
@@ -160,8 +162,7 @@ def build_workbook(
             continue
         print(f"Processing {year}...")
         write_year_sheet(
-            wb, year, load_vulnerabilities(json_path), 
-            master_index, seen_cves, severity_filter
+            wb, year, load_vulnerabilities(json_path), master_index, seen_cves, severity_filter
         )
 
     print("Creating Master INDEX sheet...")
@@ -291,7 +292,14 @@ def test_build_workbook_with_date_range(tmp_path):
                             "id": "CVE-2024-OLD",
                             "published": "2023-01-15T00:00:00.000",
                             "descriptions": [{"lang": "en", "value": "Old CVE"}],
-                            "metrics": {"cvssMetricV31": [{"type": "Primary", "cvssData": {"baseScore": 5.0, "baseSeverity": "MEDIUM"}}]},
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {"baseScore": 5.0, "baseSeverity": "MEDIUM"},
+                                    }
+                                ]
+                            },
                         }
                     },
                     {
@@ -299,7 +307,14 @@ def test_build_workbook_with_date_range(tmp_path):
                             "id": "CVE-2024-NEW",
                             "published": "2024-06-15T00:00:00.000",
                             "descriptions": [{"lang": "en", "value": "New CVE"}],
-                            "metrics": {"cvssMetricV31": [{"type": "Primary", "cvssData": {"baseScore": 7.0, "baseSeverity": "HIGH"}}]},
+                            "metrics": {
+                                "cvssMetricV31": [
+                                    {
+                                        "type": "Primary",
+                                        "cvssData": {"baseScore": 7.0, "baseSeverity": "HIGH"},
+                                    }
+                                ]
+                            },
                         }
                     },
                 ]
@@ -322,7 +337,7 @@ def test_build_workbook_with_date_range(tmp_path):
     wb = load_workbook(out)
     ws = wb["INDEX"]
     cve_ids = [ws.cell(row, 1).value for row in range(2, ws.max_row + 1)]
-    
+
     assert "CVE-2024-OLD" not in cve_ids
     assert "CVE-2024-NEW" in cve_ids
     wb.close()
@@ -332,6 +347,7 @@ def test_build_workbook_with_date_range(tmp_path):
 
 ```python
 from datetime import datetime
+
 
 def build_workbook(
     data_dir: Path = DATA_DIR,
@@ -343,6 +359,7 @@ def build_workbook(
     # ... existing code ...
     # Pass filters through
 
+
 def filter_by_date(
     published: str,
     date_range: tuple[str, str] | None,
@@ -350,7 +367,7 @@ def filter_by_date(
     """Return True if CVE falls within the date range."""
     if date_range is None:
         return True
-    
+
     start_date, end_date = date_range
     try:
         pub_date = datetime.fromisoformat(published.replace("Z", "+00:00").split("+")[0])
@@ -371,14 +388,15 @@ def filter_by_date(
 def test_cli_args_severity_filter():
     """Test CLI parsing of --severity-filter argument."""
     from json_to_xlsx import parse_args
-    
+
     args = parse_args(["--severity-filter", "HIGH,CRITICAL"])
     assert args.severity_filter == ["HIGH", "CRITICAL"]
+
 
 def test_cli_args_date_range():
     """Test CLI parsing of --date-range argument."""
     from json_to_xlsx import parse_args
-    
+
     args = parse_args(["--date-range", "2024-01-01:2024-12-31"])
     assert args.date_range == ("2024-01-01", "2024-12-31")
 ```
@@ -389,6 +407,7 @@ Add argparse support:
 
 ```python
 import argparse
+
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Convert NVD CVE JSON to XLSX")

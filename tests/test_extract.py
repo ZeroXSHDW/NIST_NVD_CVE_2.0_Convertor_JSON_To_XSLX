@@ -2942,9 +2942,7 @@ def test_build_workbook_with_severity_filter(tmp_path):
 
     # Act - Build workbook with severity filter
     out = tmp_path / "filtered.xlsx"
-    build_workbook(
-        data_dir=data_dir, output_file=out, severity_filter=["HIGH", "CRITICAL"]
-    )
+    build_workbook(data_dir=data_dir, output_file=out, severity_filter=["HIGH", "CRITICAL"])
 
     # Assert - Only HIGH and CRITICAL CVEs present
     wb = load_workbook(out)

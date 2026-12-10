@@ -96,12 +96,28 @@ def test_build_workbook_with_severity_filter(tmp_path):
     data_dir.mkdir()
 
     (data_dir / "nvdcve-2.0-2024.json").write_text(
-        json.dumps({
-            "vulnerabilities": [
-                {"cve": {"id": "CVE-2024-LOW", "descriptions": [...], "metrics": {...}, "impact": {"baseMetricV3": {"cvssData": {"baseSeverity": "LOW"}}}}},
-                {"cve": {"id": "CVE-2024-HIGH", "descriptions": [...], "metrics": {...}, "impact": {"baseMetricV3": {"cvssData": {"baseSeverity": "HIGH"}}}}},
-            ]
-        })
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-LOW",
+                            "descriptions": [...],
+                            "metrics": {...},
+                            "impact": {"baseMetricV3": {"cvssData": {"baseSeverity": "LOW"}}},
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-HIGH",
+                            "descriptions": [...],
+                            "metrics": {...},
+                            "impact": {"baseMetricV3": {"cvssData": {"baseSeverity": "HIGH"}}},
+                        }
+                    },
+                ]
+            }
+        )
     )
 
     out = tmp_path / "filtered.xlsx"
@@ -119,7 +135,7 @@ def test_build_workbook_with_severity_filter(tmp_path):
 def build_workbook(
     data_dir: Path = DATA_DIR,
     output_file: Path = OUTPUT_FILE,
-    severity_filter: list[str] | None = None
+    severity_filter: list[str] | None = None,
 ) -> Path:
     """Build XLSX with optional severity filtering."""
     # Add check: if severity_filter and severity not in filter, skip
@@ -140,12 +156,26 @@ def test_build_workbook_with_date_range(tmp_path):
     data_dir.mkdir()
 
     (data_dir / "nvdcve-2.0-2024.json").write_text(
-        json.dumps({
-            "vulnerabilities": [
-                {"cve": {"id": "CVE-2024-001", "published": "2023-01-01T00:00:00.000", "descriptions": [...]}},
-                {"cve": {"id": "CVE-2024-002", "published": "2024-06-01T00:00:00.000", "descriptions": [...]}},
-            ]
-        })
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {
+                        "cve": {
+                            "id": "CVE-2024-001",
+                            "published": "2023-01-01T00:00:00.000",
+                            "descriptions": [...],
+                        }
+                    },
+                    {
+                        "cve": {
+                            "id": "CVE-2024-002",
+                            "published": "2024-06-01T00:00:00.000",
+                            "descriptions": [...],
+                        }
+                    },
+                ]
+            }
+        )
     )
 
     out = tmp_path / "filtered.xlsx"
@@ -182,6 +212,7 @@ Add argparse support with:
 def test_cli_severity_filter_argument():
     """Test argparse handles --severity-filter."""
     from json_to_xlsx import parse_args
+
     args = parse_args(["--severity-filter", "HIGH,CRITICAL"])
     assert args.severity_filter == ["HIGH", "CRITICAL"]
 ```
