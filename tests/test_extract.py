@@ -3081,3 +3081,347 @@ def test_build_workbook_with_date_range(tmp_path):
         assert "CVE-2024-NEW" in cve_ids
     finally:
         wb.close()
+
+
+# --- Coverage tests for previously uncovered lines ---
+
+
+def test_load_vulnerabilities_non_object_json_root(tmp_path):
+    """Test load_vulnerabilities handles non-object JSON root (utils.py lines 51-53)."""
+    non_object = tmp_path / "nvdcve-2.0-2024.json"
+    non_object.write_text('["not", "an", "object"]', encoding="utf-8")
+    result = load_vulnerabilities(non_object)
+    assert result == []
+
+
+def test_load_vulnerabilities_warns_on_non_list_vulnerabilities(tmp_path, capsys):
+    """Test load_vulnerabilities warns on non-list vulnerabilities key."""
+    non_list = tmp_path / "nvdcve-2.0-2022.json"
+    non_list.write_text('{"vulnerabilities": "not-a-list"}', encoding="utf-8")
+    result = load_vulnerabilities(non_list)
+    assert result == []
+    output = capsys.readouterr().out
+    assert "non-list vulnerabilities" in output
+
+
+def test_normalize_fallback_for_non_standard_numeric_types():
+    """Test normalize fallback path for Decimal-like types (utils.py line 146)."""
+    from decimal import Decimal
+
+    from utils import normalize
+
+    # Decimal is not int/float/str but float() succeeds -> hits the str(f) fallback.
+    assert normalize(Decimal("2.5")) == "2.5"
+
+    # Non-numeric containers are stringified via the clean_text path.
+    assert normalize([1, 2, 3]) == "[1, 2, 3]"
+
+
+def test_normalize_int_like_string_preserves_form():
+    """Test normalize preserves integer-like strings exactly as given."""
+    from validate_xlsx import normalize
+
+    assert normalize("42") == "42"
+    assert normalize("0") == "0"
+    assert normalize("-5") == "-5"
+    # int("+5") parses fine, so the original string form is preserved.
+    assert normalize("+5") == "+5"
+
+
+def test_collect_feed_links_skips_non_string_href(monkeypatch):
+    """Test collect_feed_links skips link tags whose href is not a string (line 76)."""
+    from urllib.parse import urlsplit
+
+    from download_nvd import ALLOWED_FEED_HOSTS, collect_feed_links
+
+    valid_url = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-2024.json.zip"
+
+    class FakeLink:
+        def __init__(self, href):
+            self._href = href
+
+        def __getitem__(self, key):
+            if key == "href":
+                return self._href
+            raise KeyError(key)
+
+    class FakeSoup:
+        def find_all(self, *args, **kwargs):
+            # First entry has a non-string href (must be skipped), second is valid.
+            return [FakeLink(123), FakeLink(valid_url)]
+
+    monkeypatch.setattr("download_nvd.BeautifulSoup", lambda *a, **kw: FakeSoup())
+
+    links = collect_feed_links("<html></html>")
+    assert links == [valid_url]
+    assert all(urlsplit(link).netloc.lower() in ALLOWED_FEED_HOSTS for link in links)
+
+
+def test_build_workbook_skips_none_year_entries(tmp_path, monkeypatch):
+    """Test build_workbook continues past files whose feed_year is None (line 251)."""
+    import json_to_xlsx
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    feed_path = data_dir / "nvdcve-2.0-2024.json"
+    feed_path.write_text("{}", encoding="utf-8")
+
+    # collect_feed_files returns a file, but feed_year resolves to None inside the loop.
+    monkeypatch.setattr(json_to_xlsx, "collect_feed_files", lambda _dir: [feed_path])
+    monkeypatch.setattr(json_to_xlsx, "feed_year", lambda _name: None)
+
+    out = tmp_path / "none_year.xlsx"
+    result = build_workbook(data_dir=data_dir, output_file=out)
+    assert result == out
+
+    wb = load_workbook(out)
+    try:
+        # No year sheets were written; only the INDEX remains.
+        assert wb.sheetnames == ["INDEX"]
+    finally:
+        wb.close()
+
+
+def test_json_to_xlsx_main_block_success(tmp_path):
+    """Test json_to_xlsx __main__ success path exits 0 (lines 278-285)."""
+    import runpy
+
+    script_copy = tmp_path / "json_to_xlsx.py"
+    script_copy.write_text((ROOT / "json_to_xlsx.py").read_text(encoding="utf-8"), encoding="utf-8")
+
+    # Copy resolves PROJECT_ROOT to tmp_path; empty nvd_data yields an INDEX-only workbook.
+    with pytest.raises(SystemExit) as excinfo:
+        runpy.run_path(str(script_copy), run_name="__main__")
+    assert excinfo.value.code == 0
+    assert (tmp_path / "output" / "NIST_CVE_Compiled.xlsx").is_file()
+
+
+def test_json_to_xlsx_main_block_error(tmp_path, capsys):
+    """Test json_to_xlsx __main__ error path prints ERROR and exits 1 (lines 283-285)."""
+    import runpy
+
+    script_copy = tmp_path / "json_to_xlsx.py"
+    script_copy.write_text((ROOT / "json_to_xlsx.py").read_text(encoding="utf-8"), encoding="utf-8")
+
+    # A FILE at output/ makes output_file.parent.mkdir raise -> handled by __main__ block.
+    (tmp_path / "output").write_text("not a directory", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as excinfo:
+        runpy.run_path(str(script_copy), run_name="__main__")
+    assert excinfo.value.code == 1
+    assert "ERROR:" in capsys.readouterr().err
+
+
+def test_validate_workbook_skips_blank_rows(tmp_path):
+    """Test validate_year_sheet tolerates blank rows (validate_xlsx.py line 93)."""
+    from openpyxl import Workbook
+
+    from validate_xlsx import validate_workbook
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-1", "descriptions": [{"lang": "en", "value": "d"}]}}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "wb.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+
+    # Insert a fully blank row between the header and the data row.
+    wb = load_workbook(out)
+    wb["2024"].insert_rows(2)
+    wb.save(out)
+    wb.close()
+
+    assert validate_workbook(data_dir=data_dir, xlsx_path=out) == 0
+
+
+def test_validate_workbook_tolerates_rows_without_cve_id(tmp_path):
+    """Test validate_year_sheet skips rows with an empty CVE ID (line 97)."""
+    from openpyxl import Workbook
+
+    from validate_xlsx import validate_workbook
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-1", "descriptions": [{"lang": "en", "value": "d"}]}}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "wb.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+
+    # Append a malformed row whose CVE ID cell is empty.
+    wb = load_workbook(out)
+    wb["2024"].append(["", "orphan row", "", "", "", "", ""])
+    wb.save(out)
+    wb.close()
+
+    assert validate_workbook(data_dir=data_dir, xlsx_path=out) == 0
+
+
+def test_validate_workbook_detects_field_value_mismatch(tmp_path):
+    """Test validate_year_sheet reports per-field mismatches (line 110)."""
+    from validate_xlsx import validate_workbook
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-1", "descriptions": [{"lang": "en", "value": "original"}]}}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "wb.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+
+    # Tamper with one field so the per-field comparison fails.
+    wb = load_workbook(out)
+    wb["2024"].cell(row=2, column=2, value="tampered description")
+    wb.save(out)
+    wb.close()
+
+    assert validate_workbook(data_dir=data_dir, xlsx_path=out) == 1
+
+
+def test_validate_workbook_corrupt_workbook_returns_1(tmp_path, capsys):
+    """Test validate_workbook catches unreadable workbooks (lines 148-150)."""
+    from validate_xlsx import validate_workbook
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps({"vulnerabilities": []}),
+        encoding="utf-8",
+    )
+
+    corrupted = tmp_path / "corrupted.xlsx"
+    corrupted.write_bytes(b"not a valid xlsx file")
+
+    result = validate_workbook(data_dir, corrupted)
+    assert result == 1
+    assert "Could not open workbook" in capsys.readouterr().out
+
+
+def test_validate_workbook_skips_none_year_in_loop(tmp_path, monkeypatch):
+    """Test validate_workbook continues past None years in its loop (lines 156-157)."""
+    import validate_xlsx
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps({"vulnerabilities": []}),
+        encoding="utf-8",
+    )
+    out = tmp_path / "wb.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+
+    # First call feeds the json_files comprehension; the in-loop call returns None.
+    calls = {"count": 0}
+
+    def fake_feed_year(_name):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            return "2024"
+        return None
+
+    monkeypatch.setattr(validate_xlsx, "feed_year", fake_feed_year)
+
+    assert validate_workbook(data_dir, out) == 0
+
+
+def test_validate_xlsx_main_returns_validate_workbook_result(tmp_path, monkeypatch):
+    """Test validate_xlsx.main delegates to validate_workbook (line 179)."""
+    import validate_xlsx
+
+    data_dir = tmp_path / "feeds"
+    data_dir.mkdir()
+    (data_dir / "nvdcve-2.0-2024.json").write_text(
+        json.dumps(
+            {
+                "vulnerabilities": [
+                    {"cve": {"id": "CVE-2024-1", "descriptions": [{"lang": "en", "value": "d"}]}}
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "wb.xlsx"
+    build_workbook(data_dir=data_dir, output_file=out)
+
+    monkeypatch.setattr(validate_xlsx, "DATA_DIR", data_dir)
+    monkeypatch.setattr(validate_xlsx, "XLSX_PATH", out)
+
+    assert validate_xlsx.main() == 0
+
+
+def test_validate_xlsx_main_block_no_feeds(tmp_path):
+    """Test validate_xlsx __main__ exits with main()'s code (lines 182-185)."""
+    import runpy
+
+    script_copy = tmp_path / "validate_xlsx.py"
+    script_copy.write_text((ROOT / "validate_xlsx.py").read_text(encoding="utf-8"), encoding="utf-8")
+
+    # Empty data dir -> main() returns 1 -> sys.exit(1).
+    (tmp_path / "output").mkdir()
+    (tmp_path / "output" / "NIST_CVE_Compiled.xlsx").write_bytes(b"stub")
+
+    with pytest.raises(SystemExit) as excinfo:
+        runpy.run_path(str(script_copy), run_name="__main__")
+    assert excinfo.value.code == 1
+
+
+def test_run_pipeline_main_block_success(tmp_path):
+    """Test run_pipeline __main__ exits with main()'s code (lines 81-82)."""
+    import runpy
+
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+
+    # Stub the three stage scripts so each stage exits 0.
+    (project_root / "download_nvd.py").write_text("import sys; sys.exit(0)\n")
+    (project_root / "json_to_xlsx.py").write_text("import sys; sys.exit(0)\n")
+    (project_root / "validate_xlsx.py").write_text("import sys; sys.exit(0)\n")
+
+    script_copy = project_root / "run_pipeline.py"
+    script_copy.write_text((ROOT / "run_pipeline.py").read_text(encoding="utf-8"), encoding="utf-8")
+
+    with pytest.raises(SystemExit) as excinfo:
+        runpy.run_path(str(script_copy), run_name="__main__")
+    assert excinfo.value.code == 0
+
+
+def test_download_nvd_main_block_network_failure(tmp_path, monkeypatch):
+    """Test download_nvd __main__ exits 1 when feed fetch fails (lines 250-253)."""
+    import runpy
+
+    import requests
+
+    def fake_get(*args, **kwargs):
+        raise requests.RequestException("no network in tests")
+
+    # Patch requests.get on the shared module object so the runpy execution sees it.
+    monkeypatch.setattr(requests, "get", fake_get)
+
+    script_copy = tmp_path / "download_nvd.py"
+    script_copy.write_text((ROOT / "download_nvd.py").read_text(encoding="utf-8"), encoding="utf-8")
+
+    with pytest.raises(SystemExit) as excinfo:
+        runpy.run_path(str(script_copy), run_name="__main__")
+    assert excinfo.value.code == 1
