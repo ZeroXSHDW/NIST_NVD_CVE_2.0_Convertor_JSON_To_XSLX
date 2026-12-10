@@ -334,7 +334,7 @@ def check_security_scan() -> VerificationResult:
         timeout=30,
     )
 
-    if returncode == 0 and returncode != 1:
+    if returncode == 0:
         result.passed = True
         result.message = "No critical or high severity findings"
     elif returncode == 1:
@@ -576,7 +576,7 @@ def check_code_quality_metrics() -> VerificationResult:
     return result
 
 
-def show_help():
+def show_help() -> None:
     """Display detailed verification checklist."""
     help_text = """
 # NIST NVD CVE 2.0 Convertor - Verification Checklist

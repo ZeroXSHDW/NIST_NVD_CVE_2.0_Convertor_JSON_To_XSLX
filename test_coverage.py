@@ -143,10 +143,10 @@ def run_full_coverage_analysis() -> bool:
                 coverage_data = json.load(f)
 
             totals = coverage_data.get("totals", {})
-            percent_covered = totals.get("percent_covered", 0)
-            covered_lines = totals.get("covered_lines", 0)
-            missing_lines = totals.get("missing_lines", 0)
-            num_statements = totals.get("num_statements", 0)
+            percent_covered = float(totals.get("percent_covered", 0))
+            covered_lines = int(totals.get("covered_lines", 0))
+            missing_lines = int(totals.get("missing_lines", 0))
+            num_statements = int(totals.get("num_statements", 0))
 
             print("\n" + "=" * 60)
             print("COVERAGE SUMMARY")
