@@ -363,8 +363,10 @@ def format_report(
         "",
         "## Summary",
         f"- **Files Scanned:** {len(files_scanned)}",
-        (f"- **Critical:** {severity_counts['critical']} | **High:** {severity_counts['high']} | "
-        f"**Medium:** {severity_counts['medium']} | **Low:** {severity_counts['low']}"),
+        (
+            f"- **Critical:** {severity_counts['critical']} | **High:** {severity_counts['high']}"
+            f" | **Medium:** {severity_counts['medium']} | **Low:** {severity_counts['low']}"
+        ),
         "",
     ]
 

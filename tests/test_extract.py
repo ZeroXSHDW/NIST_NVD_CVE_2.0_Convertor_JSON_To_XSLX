@@ -3214,8 +3214,6 @@ def test_json_to_xlsx_main_block_error(tmp_path, capsys):
 
 def test_validate_workbook_skips_blank_rows(tmp_path):
     """Test validate_year_sheet tolerates blank rows (validate_xlsx.py line 93)."""
-    from openpyxl import Workbook
-
     from validate_xlsx import validate_workbook
 
     data_dir = tmp_path / "feeds"
@@ -3244,8 +3242,6 @@ def test_validate_workbook_skips_blank_rows(tmp_path):
 
 def test_validate_workbook_tolerates_rows_without_cve_id(tmp_path):
     """Test validate_year_sheet skips rows with an empty CVE ID (line 97)."""
-    from openpyxl import Workbook
-
     from validate_xlsx import validate_workbook
 
     data_dir = tmp_path / "feeds"
@@ -3282,7 +3278,12 @@ def test_validate_workbook_detects_field_value_mismatch(tmp_path):
         json.dumps(
             {
                 "vulnerabilities": [
-                    {"cve": {"id": "CVE-2024-1", "descriptions": [{"lang": "en", "value": "original"}]}}
+                    {
+                        "cve": {
+                            "id": "CVE-2024-1",
+                            "descriptions": [{"lang": "en", "value": "original"}],
+                        }
+                    }
                 ]
             }
         ),
@@ -3376,7 +3377,9 @@ def test_validate_xlsx_main_block_no_feeds(tmp_path):
     import runpy
 
     script_copy = tmp_path / "validate_xlsx.py"
-    script_copy.write_text((ROOT / "validate_xlsx.py").read_text(encoding="utf-8"), encoding="utf-8")
+    script_copy.write_text(
+        (ROOT / "validate_xlsx.py").read_text(encoding="utf-8"), encoding="utf-8"
+    )
 
     # Empty data dir -> main() returns 1 -> sys.exit(1).
     (tmp_path / "output").mkdir()
