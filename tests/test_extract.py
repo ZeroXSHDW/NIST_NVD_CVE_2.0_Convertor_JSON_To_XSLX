@@ -1816,6 +1816,7 @@ def test_load_vulnerabilities_non_string_path(tmp_path):
 
 def test_json_to_xlsx_main_returns_zero(tmp_path, monkeypatch):
     """Test json_to_xlsx.main returns 0 on success."""
+    import argparse
     import json_to_xlsx
 
     data_dir = tmp_path / "feeds"
@@ -1827,8 +1828,15 @@ def test_json_to_xlsx_main_returns_zero(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(json_to_xlsx, "DATA_DIR", data_dir)
-    monkeypatch.setattr(json_to_xlsx, "OUTPUT_FILE", out)
+    # Mock parse_args to return namespace with our test values
+    mock_args = argparse.Namespace(
+        data_dir=data_dir,
+        output=out,
+        severity_filter=None,
+        date_range=None,
+        verbosity=1,
+    )
+    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda: mock_args)
 
     result = json_to_xlsx.main()
     assert result == 0
@@ -2141,6 +2149,7 @@ def test_clean_text_bytes_normalizes_line_endings():
 
 def test_json_to_xlsx_main_with_file_error(tmp_path, monkeypatch):
     """Test json_to_xlsx.main handles file errors gracefully."""
+    import argparse
     import json_to_xlsx
 
     data_dir = tmp_path / "feeds"
@@ -2152,8 +2161,15 @@ def test_json_to_xlsx_main_with_file_error(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(json_to_xlsx, "DATA_DIR", data_dir)
-    monkeypatch.setattr(json_to_xlsx, "OUTPUT_FILE", out)
+    # Mock parse_args to return namespace with our test values
+    mock_args = argparse.Namespace(
+        data_dir=data_dir,
+        output=out,
+        severity_filter=None,
+        date_range=None,
+        verbosity=1,
+    )
+    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda: mock_args)
 
     # Should succeed (parent directory is created automatically)
     result = json_to_xlsx.main()
@@ -2358,6 +2374,7 @@ def test_zip_filename_with_query_and_fragment():
 
 def test_build_workbook_main_exception_handling(tmp_path, monkeypatch):
     """Test json_to_xlsx.main handles exceptions and returns 0 normally."""
+    import argparse
     import json_to_xlsx
 
     data_dir = tmp_path / "feeds"
@@ -2369,8 +2386,15 @@ def test_build_workbook_main_exception_handling(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(json_to_xlsx, "DATA_DIR", data_dir)
-    monkeypatch.setattr(json_to_xlsx, "OUTPUT_FILE", out)
+    # Mock parse_args to return namespace with our test values
+    mock_args = argparse.Namespace(
+        data_dir=data_dir,
+        output=out,
+        severity_filter=None,
+        date_range=None,
+        verbosity=1,
+    )
+    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda: mock_args)
 
     result = json_to_xlsx.main()
     assert result == 0
