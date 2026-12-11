@@ -270,8 +270,64 @@ def build_workbook(
     return output_file
 
 
+def parse_args(args: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments for the JSON to XLSX converter."""
+    parser = argparse.ArgumentParser(
+        description="Convert NIST NVD CVE 2.0 JSON feeds to XLSX format",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path(__file__).parent / "nvd_data",
+        help="Directory containing NVD JSON feed files (default: ./nvd_data)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path(__file__).parent / "output" / "NIST_CVE_Compiled.xlsx",
+        help="Output XLSX file path (default: ./output/NIST_CVE_Compiled.xlsx)",
+    )
+    parser.add_argument(
+        "--severity-filter",
+        nargs="+",
+        choices=["LOW", "MEDIUM", "HIGH", "CRITICAL"],
+        default=None,
+        help="Filter CVEs by severity level (e.g., --severity-filter HIGH CRITICAL)",
+    )
+    parser.add_argument(
+        "--date-range",
+        nargs=2,
+        metavar="START END",
+        default=None,
+        help="Filter CVEs by published date range (e.g., --date-range 2024-01-01 2024-12-31)",
+    )
+    parser.add_argument(
+        "--verbosity",
+        type=int,
+        choices=[0, 1, 2],
+        default=1,
+        help="Verbosity level: 0=quiet, 1=normal (default), 2=debug",
+    )
+    return parser.parse_args(args)
+
+
 def main() -> int:
-    build_workbook()
+    args = parse_args()
+
+    severity_filter: list[str] | None = (
+        args.severity_filter if args.severity_filter else None
+    )
+
+    date_range: tuple[str, str] | None = None
+    if args.date_range:
+        date_range = (args.date_range[0], args.date_range[1])
+
+    build_workbook(
+        data_dir=args.data_dir,
+        output_file=args.output,
+        severity_filter=severity_filter,
+        date_range=date_range,
+    )
     return 0
 
 
