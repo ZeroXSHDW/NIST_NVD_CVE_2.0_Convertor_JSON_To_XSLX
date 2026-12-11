@@ -3215,7 +3215,7 @@ def test_json_to_xlsx_main_block_success(tmp_path):
     empty_data_dir.mkdir()
     output_file = tmp_path / "output" / "NIST_CVE_Compiled.xlsx"
 
-    result = json_to_xlsx.main()
+    result = json_to_xlsx.main(args=[])
     assert result == 0
     assert output_file.is_file()
 
