@@ -16,8 +16,9 @@ This project is a data pipeline that converts NIST NVD CVE 2.0 JSON feeds into a
 ## Current State Analysis
 
 ### Strengths
+
 - ✅ Well-structured modular codebase
-- ✅ Comprehensive test suite (>80% coverage requirement)
+- ✅ Comprehensive test suite (>80% coverage requirement, currently at 97%)
 - ✅ Security-conscious design (formula injection protection, zip bomb protection, path traversal prevention)
 - ✅ Data integrity validation with bidirectional coverage checks
 - ✅ Proper handling of CVSS v2/v3/v4 metrics with priority ordering
@@ -25,6 +26,7 @@ This project is a data pipeline that converts NIST NVD CVE 2.0 JSON feeds into a
 - ✅ Excellent test coverage edge cases
 
 ### Code Quality Status
+
 - Uses modern Python features (type hints, pattern matching via f-strings)
 - Follows PEP 8 naming conventions
 - Comprehensive docstrings
@@ -37,12 +39,14 @@ This project is a data pipeline that converts NIST NVD CVE 2.0 JSON feeds into a
 ### Phase 1: Test Coverage & Quality Improvements
 
 #### 1.1 Add More Edge Case Tests
+
 - **Missing test case**: Validate XLSX with mixed valid/invalid CVE entries
 - **Missing test case**: Test large dataset performance (10k+ CVEs)
 - **Missing test case**: Test concurrent pipeline execution safety
 - **Missing test case**: Verify memory usage doesn't grow unbounded with large files
 
 #### 1.2 Integration Test Suite
+
 Create `tests/test_integration.py` for end-to-end pipeline testing:
 - Full pipeline execution with mocked NVD responses
 - Performance regression tests
@@ -51,7 +55,9 @@ Create `tests/test_integration.py` for end-to-end pipeline testing:
 ### Phase 2: Feature Enhancements
 
 #### 2.1 Enhanced CVE Filtering Options
+
 Add CLI arguments to `json_to_xlsx.py`:
+
 ```python
 # New features:
 - --severity-filter: Include only HIGH/CRITICAL/MEDIUM/LOW
@@ -61,12 +67,14 @@ Add CLI arguments to `json_to_xlsx.py`:
 ```
 
 #### 2.2 Additional Output Formats
+
 Consider adding support for:
 - CSV export option
 - JSON output for direct consumption
 - Separate severity-level sheets (CRITICAL, HIGH, MEDIUM, LOW)
 
 #### 2.3 Enhanced Master Index Features
+
 Add to the INDEX sheet:
 - Publication date column (already in annual sheets)
 - Quick filter/search capability hint
@@ -75,6 +83,7 @@ Add to the INDEX sheet:
 ### Phase 3: Documentation & User Experience
 
 #### 3.1 README Enhancement
+
 Add sections:
 - Quick Start Guide
 - Data Sources (NVD feed URLs)
@@ -83,12 +92,14 @@ Add sections:
 - Performance Considerations
 
 #### 3.2 CLI Help Improvements
+
 Enhance argparse to include:
 - `--dry-run` option for download_nvd.py
 - Progress indicators with tqdm for downloads
 - Verbose logging option
 
 #### 3.3 Add CHANGELOG.md
+
 Document version history with:
 - New features
 - Bug fixes
@@ -97,11 +108,13 @@ Document version history with:
 ### Phase 4: Code Modernization (Python 3.10+ Features)
 
 #### 4.1 Use Pattern Matching
+
 Where appropriate, replace if/elif chains with match/case:
 - CVSS metric selection logic
 - Error handling branches
 
 #### 4.2 Add `__init__.py` for Package Structure
+
 Consider refactoring to a package structure:
 ```
 nvd_converter/
@@ -123,16 +136,19 @@ tests/
 ### Phase 5: Performance & Scalability
 
 #### 5.1 Streaming JSON Processing
+
 For very large feeds, implement streaming JSON parsing:
 - Use `ijson` library for memory-efficient parsing
 - Process one CVE at a time without loading entire feed into memory
 
 #### 5.2 Parallel Processing
+
 Enable parallel processing for:
 - Multiple yearly feeds (process in parallel threads/processes)
 - CVE entry extraction (when safe to do so)
 
 #### 5.3 Caching Mechanism
+
 Implement caching for:
 - Downloaded ZIP files (checksum-based)
 - Extracted JSON (only re-extract if ZIP changed)
@@ -142,6 +158,7 @@ Implement caching for:
 ## Detailed Task Breakdown
 
 ### Priority 1: Critical Tests & Bug Fixes
+
 | Task | Priority | Estimated Effort |
 |------|----------|------------------|
 | Add test for CVE with missing ID in JSON | High | 30 min |
@@ -150,6 +167,7 @@ Implement caching for:
 | Add type stub files (.pyi) for better IDE support | Medium | 3 hours |
 
 ### Priority 2: Feature Development
+
 | Task | Priority | Estimated Effort |
 |------|----------|------------------|
 | Implement --severity-filter CLI option | Medium | 2 hours |
@@ -158,12 +176,29 @@ Implement caching for:
 | Add performance benchmarks | Low | 3 hours |
 
 ### Priority 3: Documentation & Infrastructure
+
 | Task | Priority | Estimated Effort |
 |------|----------|------------------|
 | Create CHANGELOG.md | Medium | 1 hour |
 | Update README with usage examples | Medium | 2 hours |
 | Add GitHub Actions workflow documentation | Low | 2 hours |
 | Create user guide for Excel formulas | Low | 3 hours |
+
+### Priority 4: Code Modernization & Restructuring
+
+| Task | Priority | Estimated Effort |
+|------|----------|------------------|
+| Refactor to package structure with `__init__.py` | Medium | 5 hours |
+| Use pattern matching (match/case) throughout | Low | 3 hours |
+| Add type stubs (.pyi) for public API | Medium | 3 hours |
+
+### Priority 5: Performance & Scalability
+
+| Task | Priority | Estimated Effort |
+|------|----------|------------------|
+| Implement streaming JSON processing with ijson | Low | 4 hours |
+| Add parallel processing for yearly feeds | Low | 4 hours |
+| Implement caching mechanism for downloads | Low | 3 hours |
 
 ---
 
@@ -172,6 +207,7 @@ Implement caching for:
 Following TDD methodology from the `tdd-workflow` skill:
 
 ### RED Phase
+
 Write a failing test first that defines expected behavior:
 
 ```python
@@ -214,6 +250,7 @@ def test_json_to_xlsx_with_severity_filter():
 ```
 
 ### GREEN Phase
+
 Write minimal code to make test pass:
 
 ```python
@@ -224,6 +261,7 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE,
 ```
 
 ### REFACTOR Phase
+
 Improve code structure while tests pass:
 - Extract filtering logic to separate function
 - Add type hints for new parameter
@@ -268,6 +306,7 @@ Before each commit:
 ## Appendix: Current Test Coverage Analysis
 
 Run the following to analyze current coverage:
+
 ```bash
 pytest --cov=json_to_xlsx,utils,validate_xlsx,download_nvd,run_pipeline,security_scanner --cov-report=term-missing
 ```
