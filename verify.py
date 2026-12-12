@@ -451,17 +451,8 @@ def check_column_structure() -> VerificationResult:
                     continue  # Empty sheet (no CVEs for that year)
 
                 headers = [cell.value for cell in ws[1]]
-                expected = [
-                    "CVE ID",
-                    "Description (EN)",
-                    "Published Date",
-                    "Last Modified Date",
-                    "Base Score",
-                    "Severity",
-                    "CVSS Vector",
-                ]
 
-                if headers != expected:
+                if headers != _EXPECTED_YEAR_HEADERS:
                     result.message = f"Sheet {sheet_name}: column mismatch"
                     return result
 
