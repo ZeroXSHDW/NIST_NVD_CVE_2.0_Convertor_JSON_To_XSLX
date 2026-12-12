@@ -111,9 +111,7 @@ def add_result(summary: VerificationSummary, result: VerificationResult) -> None
 
 
 @contextmanager
-def _open_output_workbook(
-    result: VerificationResult, error_prefix: str
-) -> Iterator[Any]:
+def _open_output_workbook(result: VerificationResult, error_prefix: str) -> Iterator[Any]:
     """Yield the output workbook read-only, or None (with result.message set).
 
     Centralizes the exists-check / load_workbook / close / error-reporting

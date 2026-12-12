@@ -3464,7 +3464,7 @@ def test_download_nvd_main_block_network_failure(tmp_path, monkeypatch):
     import download_nvd
 
     # Create a mock requests module with RequestException
-    mock_requests = type('obj', (object,), {})()
+    mock_requests = type("obj", (object,), {})()
     mock_requests.RequestException = requests.RequestException
 
     def fake_get(*args, **kwargs):

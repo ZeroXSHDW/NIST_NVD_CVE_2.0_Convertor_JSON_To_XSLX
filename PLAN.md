@@ -69,6 +69,7 @@ def test_build_workbook_with_severity_filter_all_low():
     """Test that severity_filter=['LOW'] excludes all but LOW CVEs."""
     ...
 
+
 def test_build_workbook_with_date_range_invalid_format():
     """Test that invalid date range still processes all CVEs gracefully."""
     ...
@@ -134,6 +135,7 @@ For very large feeds, implement streaming with `ijson`:
 def stream_vulnerabilities(json_path: Path) -> Iterator[dict]:
     """Stream CVE vulnerabilities without loading entire file."""
     import ijson
+
     with ijson.items(open(json_path, "rb"), "vulnerabilities.item") as vulns:
         for vuln in vulns:
             yield vuln

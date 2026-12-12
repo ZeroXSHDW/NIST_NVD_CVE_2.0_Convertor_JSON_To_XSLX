@@ -211,9 +211,7 @@ def find_best_cvss_metric(
                 return (key, m)
 
     # Third priority: first metric that carries a severity field, else the first metric.
-    candidates = [
-        (key, m) for key in keys for m in metrics.get(key) or [] if isinstance(m, dict)
-    ]
+    candidates = [(key, m) for key in keys for m in metrics.get(key) or [] if isinstance(m, dict)]
     for key, m in candidates:
         if m.get("baseSeverity") or m.get("severity"):
             return (key, m)
