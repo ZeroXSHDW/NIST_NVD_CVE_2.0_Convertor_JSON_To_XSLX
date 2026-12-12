@@ -8,10 +8,10 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-from openpyxl import load_workbook
 
 # Import requests for testing network failure handling
 import requests
+from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -1820,6 +1820,7 @@ def test_load_vulnerabilities_non_string_path(tmp_path):
 def test_json_to_xlsx_main_returns_zero(tmp_path, monkeypatch):
     """Test json_to_xlsx.main returns 0 on success."""
     import argparse
+
     import json_to_xlsx
 
     data_dir = tmp_path / "feeds"
@@ -2153,6 +2154,7 @@ def test_clean_text_bytes_normalizes_line_endings():
 def test_json_to_xlsx_main_with_file_error(tmp_path, monkeypatch):
     """Test json_to_xlsx.main handles file errors gracefully."""
     import argparse
+
     import json_to_xlsx
 
     data_dir = tmp_path / "feeds"
@@ -2378,6 +2380,7 @@ def test_zip_filename_with_query_and_fragment():
 def test_build_workbook_main_exception_handling(tmp_path, monkeypatch):
     """Test json_to_xlsx.main handles exceptions and returns 0 normally."""
     import argparse
+
     import json_to_xlsx
 
     data_dir = tmp_path / "feeds"
@@ -3230,12 +3233,18 @@ def test_json_to_xlsx_main_block_error(tmp_path, capsys):
 
     # Create a file where output directory should be - this will cause mkdir to fail
     (tmp_path / "output").write_text("not a directory", encoding="utf-8")
-    
+
     # Pass data_dir and output via args (positional)
-    result = json_to_xlsx.main(["--data-dir", str(tmp_path / "nvd_data"),
-        "--output", str(tmp_path / "output" / "NIST_CVE_Compiled.xlsx")])
+    result = json_to_xlsx.main(
+        [
+            "--data-dir",
+            str(tmp_path / "nvd_data"),
+            "--output",
+            str(tmp_path / "output" / "NIST_CVE_Compiled.xlsx"),
+        ]
+    )
     assert result == 1
-    
+
     assert "ERROR:" in capsys.readouterr().err
 
 
@@ -3417,19 +3426,36 @@ def test_validate_xlsx_main_block_no_feeds(tmp_path):
     assert excinfo.value.code == 1
 
 
-def test_run_pipeline_main_block_success(tmp_path):
+def test_run_pipeline_main_block_success(tmp_path, monkeypatch):
     """Test run_pipeline __main__ exits with main()'s code (lines 81-82)."""
-    from run_pipeline import main
+    import run_pipeline
 
     project_root = tmp_path / "project"
     project_root.mkdir()
 
-    # Stub the three stage scripts so each stage exits 0.
-    (project_root / "download_nvd.py").write_text("import sys; sys.exit(0)\n")
-    (project_root / "json_to_xlsx.py").write_text("import sys; sys.exit(0)\n")
-    (project_root / "validate_xlsx.py").write_text("import sys; sys.exit(0)\n")
+    # Create valid output structure for each stage
+    (project_root / "nvd_data").mkdir()
+    (project_root / "output").mkdir()
 
-    result = main()
+    # Create valid feed file for json_to_xlsx to process
+    (project_root / "nvd_data" / "nvdcve-2.0-2024.json").write_text(
+        json.dumps({"vulnerabilities": []}), encoding="utf-8"
+    )
+
+    # Create a minimal workbook for validate_xlsx
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "INDEX"
+    ws.append(["CVE ID", "Year/Sheet", "Severity", "Base Score", "Summary (Short Description)"])
+    wb.save(project_root / "output" / "NIST_CVE_Compiled.xlsx")
+    wb.close()
+
+    # Mock run_command to simulate all stages succeeding
+    monkeypatch.setattr(run_pipeline, "run_command", lambda script, desc: True)
+
+    result = run_pipeline.main()
     assert result == 0
 
 
@@ -3440,7 +3466,7 @@ def test_download_nvd_main_block_network_failure(tmp_path, monkeypatch):
     # Create a mock requests module with RequestException
     mock_requests = type('obj', (object,), {})()
     mock_requests.RequestException = requests.RequestException
-    
+
     def fake_get(*args, **kwargs):
         raise requests.RequestException("no network in tests")
 

@@ -26,9 +26,12 @@ import ast
 import json
 import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
+from typing import Any
 
 # Project paths
 PROJECT_ROOT = Path(__file__).parent
@@ -105,10 +108,6 @@ def add_result(summary: VerificationSummary, result: VerificationResult) -> None
         summary.passed += 1
     else:
         summary.failed += 1
-
-
-from contextlib import contextmanager
-from typing import Any, Iterator
 
 
 @contextmanager
