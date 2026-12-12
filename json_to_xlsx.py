@@ -313,15 +313,15 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(args)
 
 
-def main(args: list[str] | None = None) -> int:
+def main(cli_args: list[str] | None = None) -> int:
     try:
-        args = parse_args(args)
+        parsed_args = parse_args(cli_args)
     except SystemExit as e:
         # argparse calls sys.exit on error, which raises SystemExit
         return e.code if isinstance(e.code, int) else 1
 
     severity_filter: list[str] | None = (
-        args.severity_filter if args.severity_filter else None
+        parsed_args.severity_filter if parsed_args.severity_filter else None
     )
 
     date_range: tuple[str, str] | None = None
