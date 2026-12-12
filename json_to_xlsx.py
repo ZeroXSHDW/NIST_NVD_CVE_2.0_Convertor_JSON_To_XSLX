@@ -325,13 +325,13 @@ def main(cli_args: list[str] | None = None) -> int:
     )
 
     date_range: tuple[str, str] | None = None
-    if args.date_range:
-        date_range = (args.date_range[0], args.date_range[1])
+    if parsed_args.date_range:
+        date_range = (parsed_args.date_range[0], parsed_args.date_range[1])
 
     try:
         build_workbook(
-            data_dir=args.data_dir,
-            output_file=args.output,
+            data_dir=parsed_args.data_dir,
+            output_file=parsed_args.output,
             severity_filter=severity_filter,
             date_range=date_range,
         )
@@ -343,8 +343,6 @@ def main(cli_args: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    import sys
-
     try:
         raise SystemExit(main())
     except Exception as exc:
