@@ -26,6 +26,8 @@ Output files are written to the 'output/' directory.
 
 from __future__ import annotations
 
+import argparse
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -103,6 +105,8 @@ def write_year_sheet(
     vulns: list[dict[str, Any]],
     master_index: list[dict[str, Any]],
     seen_cves: set[str],
+    severity_filter: list[str] | None = None,
+    date_range: tuple[str, str] | None = None,
 ) -> None:
     """Write one annual sheet and extend master_index with its CVEs.
 
@@ -110,6 +114,15 @@ def write_year_sheet(
     workbook never contains duplicate CVE rows. Entries without a CVE ID are
     still written to the sheet for data tolerance, but do not register in
     seen_cves and are excluded from the INDEX.
+
+    Args:
+        wb: Workbook to write to.
+        year: Year label for the sheet.
+        vulns: List of vulnerability dictionaries.
+        master_index: Accumulator for index entries.
+        seen_cves: Set of already-seen CVE IDs.
+        severity_filter: Optional list of severity levels to include (e.g., ["HIGH", "CRITICAL"]).
+        date_range: Optional tuple of (start_date, end_date) in YYYY-MM-DD format.
     """
     ws = wb.create_sheet(title=year)
     headers = [header for _, header in COLUMNS]
@@ -123,6 +136,17 @@ def write_year_sheet(
         extracted = extract_entry(cve_entry if isinstance(cve_entry, dict) else {})
 
         cve_id = str(extracted["cve_id"])
+
+        # Apply severity filter
+        if severity_filter and extracted["severity"] not in severity_filter:
+            continue
+
+        # Apply date range filter (on extracted published date)
+        if date_range and extracted["published"]:
+            pub_date = str(extracted["published"])
+            start_date, end_date = date_range
+            if not (start_date <= pub_date[:10] <= end_date):
+                continue
 
         # Check for duplicates and add to seen_cves
         if cve_id:
@@ -182,7 +206,12 @@ def collect_feed_files(data_dir: Path) -> list[Path]:
     ]
 
 
-def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -> Path:
+def build_workbook(
+    data_dir: Path = DATA_DIR,
+    output_file: Path = OUTPUT_FILE,
+    severity_filter: list[str] | None = None,
+    date_range: tuple[str, str] | None = None,
+) -> Path:
     """
     Build the compiled XLSX from yearly NVD JSON feeds under data_dir.
 
@@ -192,6 +221,10 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
     Args:
         data_dir: Directory containing NVD JSON feed files.
         output_file: Path where the output XLSX will be saved.
+        severity_filter: Optional list of severity levels to include (e.g., ["HIGH", "CRITICAL"]).
+          If None, all CVEs are included.
+        date_range: Optional tuple of (start_date, end_date) in YYYY-MM-DD format.
+          If None, no date filtering is applied.
 
     Returns:
         Path to the created workbook.
@@ -219,7 +252,15 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
         if year is None:
             continue
         print(f"Processing {year}...")
-        write_year_sheet(wb, year, load_vulnerabilities(json_path), master_index, seen_cves)
+        write_year_sheet(
+            wb,
+            year,
+            load_vulnerabilities(json_path),
+            master_index,
+            seen_cves,
+            severity_filter=severity_filter,
+            date_range=date_range,
+        )
 
     print("Creating Master INDEX sheet...")
     write_index_sheet(wb, master_index)
@@ -231,8 +272,73 @@ def build_workbook(data_dir: Path = DATA_DIR, output_file: Path = OUTPUT_FILE) -
     return output_file
 
 
-def main() -> int:
-    build_workbook()
+def parse_args(args: list[str] | None = None) -> argparse.Namespace:
+    """Parse command-line arguments for the JSON to XLSX converter."""
+    parser = argparse.ArgumentParser(
+        description="Convert NIST NVD CVE 2.0 JSON feeds to XLSX format",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path(__file__).parent / "nvd_data",
+        help="Directory containing NVD JSON feed files (default: ./nvd_data)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path(__file__).parent / "output" / "NIST_CVE_Compiled.xlsx",
+        help="Output XLSX file path (default: ./output/NIST_CVE_Compiled.xlsx)",
+    )
+    parser.add_argument(
+        "--severity-filter",
+        nargs="+",
+        choices=["LOW", "MEDIUM", "HIGH", "CRITICAL"],
+        default=None,
+        help="Filter CVEs by severity level (e.g., --severity-filter HIGH CRITICAL)",
+    )
+    parser.add_argument(
+        "--date-range",
+        nargs=2,
+        metavar="START END",
+        default=None,
+        help="Filter CVEs by published date range (e.g., --date-range 2024-01-01 2024-12-31)",
+    )
+    parser.add_argument(
+        "--verbosity",
+        type=int,
+        choices=[0, 1, 2],
+        default=1,
+        help="Verbosity level: 0=quiet, 1=normal (default), 2=debug",
+    )
+    return parser.parse_args(args)
+
+
+def main(cli_args: list[str] | None = None) -> int:
+    try:
+        parsed_args = parse_args(cli_args)
+    except SystemExit as e:
+        # argparse calls sys.exit on error, which raises SystemExit
+        return e.code if isinstance(e.code, int) else 1
+
+    severity_filter: list[str] | None = (
+        parsed_args.severity_filter if parsed_args.severity_filter else None
+    )
+
+    date_range: tuple[str, str] | None = None
+    if args.date_range:
+        date_range = (args.date_range[0], args.date_range[1])
+
+    try:
+        build_workbook(
+            data_dir=args.data_dir,
+            output_file=args.output,
+            severity_filter=severity_filter,
+            date_range=date_range,
+        )
+    except Exception as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
     return 0
 
 

@@ -112,38 +112,43 @@ def normalize(val: Any) -> str:
     Returns:
         Normalized string representation
     """
+    # Handle None and empty string immediately
     if val is None or val == "":
         return ""
+
     # bool must be checked before int because bool is a subclass of int in Python
     if isinstance(val, bool):
         return str(val)
-    # Normalize numeric values for consistent comparison
+
+    # Try to normalize as a numeric value
     try:
         f = float(val)
-        # Preserve integer representation: if val was an int or a string
-        # without a decimal point, keep it from becoming "X.0"
-        if isinstance(val, int):
-            return str(val)
-        if isinstance(val, float):
-            return str(f)
-        if isinstance(val, str):
-            # If the string represents an integer (no decimal point),
-            # keep the original form to avoid "5.0" vs "5"
-            try:
-                int(val)
-                return val
-            except ValueError:
-                pass
-            # For non-integer strings, normalize to float representation
-            return str(f)
-        return str(f)
     except (TypeError, ValueError):
-        # Normalize line endings (fallback for non-numeric values)
+        # Not numeric; normalize line endings for raw string
         return clean_text(str(val) if val is not None else "")
+
+    # f is the float representation; now decide how to format the output
+    if isinstance(val, int):
+        # Integer: preserve exact form (no trailing ".0")
+        return str(val)
+    if isinstance(val, float):
+        # Float: normalize representation
+        return str(f)
+    if isinstance(val, str):
+        # String: try to preserve original if it looks like an integer
+        try:
+            int(val)
+            return val
+        except ValueError:
+            # Not an integer string; return normalized float representation
+            return str(f)
+    # Fallback for any other type
+    return str(f)
 
 
 def extract_english_description(
-    descriptions: Any, /,
+    descriptions: Any,
+    /,
 ) -> str:
     """
     Extract the first English description from a list of description dicts.
@@ -319,5 +324,3 @@ INDEX_COLUMNS: list[tuple[str, str]] = [
     ("baseScore", "Base Score"),
     ("summary", "Summary (Short Description)"),
 ]
-
-

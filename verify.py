@@ -37,6 +37,31 @@ OUTPUT_DIR = PROJECT_ROOT / "output"
 XLSX_PATH = OUTPUT_DIR / "NIST_CVE_Compiled.xlsx"
 COVERAGE_FILE = PROJECT_ROOT / "coverage.json"
 
+# Expected headers derived from utils column definitions (single source of truth)
+try:
+    from utils import COLUMNS, INDEX_COLUMNS
+
+    _EXPECTED_INDEX_HEADERS = [header for _, header in INDEX_COLUMNS]
+    _EXPECTED_YEAR_HEADERS = [header for _, header in COLUMNS]
+except ImportError:
+    # Fallback if utils not available (e.g., during isolated testing)
+    _EXPECTED_INDEX_HEADERS = [
+        "CVE ID",
+        "Year/Sheet",
+        "Severity",
+        "Base Score",
+        "Summary (Short Description)",
+    ]
+    _EXPECTED_YEAR_HEADERS = [
+        "CVE ID",
+        "Description (EN)",
+        "Published Date",
+        "Last Modified Date",
+        "Base Score",
+        "Severity",
+        "CVSS Vector",
+    ]
+
 
 class VerificationMode(Enum):
     QUICK = "quick"
@@ -48,6 +73,7 @@ class VerificationMode(Enum):
 @dataclass
 class VerificationResult:
     """Result of a single verification check."""
+
     name: str
     passed: bool
     message: str = ""
@@ -57,6 +83,7 @@ class VerificationResult:
 @dataclass
 class VerificationSummary:
     """Overall verification summary."""
+
     total_checks: int = 0
     passed: int = 0
     failed: int = 0
@@ -78,6 +105,37 @@ def add_result(summary: VerificationSummary, result: VerificationResult) -> None
         summary.passed += 1
     else:
         summary.failed += 1
+
+
+from contextlib import contextmanager
+from typing import Any, Iterator
+
+
+@contextmanager
+def _open_output_workbook(
+    result: VerificationResult, error_prefix: str
+) -> Iterator[Any]:
+    """Yield the output workbook read-only, or None (with result.message set).
+
+    Centralizes the exists-check / load_workbook / close / error-reporting
+    boilerplate shared by the XLSX structure checks.
+    """
+    if not XLSX_PATH.exists():
+        result.message = f"Output file not found: {XLSX_PATH}"
+        yield None
+        return
+    try:
+        from openpyxl import load_workbook
+
+        wb = load_workbook(XLSX_PATH, read_only=True)
+    except Exception as e:
+        result.message = f"{error_prefix}: {e}"
+        yield None
+        return
+    try:
+        yield wb
+    finally:
+        wb.close()
 
 
 def run_command_safe(cmd: list[str], timeout: int = 60) -> tuple[int, str, str]:
@@ -236,52 +294,35 @@ def check_xlsx_structure() -> VerificationResult:
     """Verify XLSX workbook structure is correct."""
     result = VerificationResult(name="XLSX Structure", passed=False)
 
-    try:
-        from openpyxl import load_workbook
-
-        if not XLSX_PATH.exists():
-            result.message = f"Output file not found: {XLSX_PATH}"
+    with _open_output_workbook(result, "Error reading workbook") as wb:
+        if wb is None:
             return result
 
-        wb = load_workbook(XLSX_PATH, read_only=True)
-        try:
-            # Check INDEX sheet is present and first
-            sheetnames = wb.sheetnames
-            if "INDEX" not in sheetnames:
-                result.message = "INDEX sheet missing from workbook"
-                return result
+        # Check INDEX sheet is present and first
+        sheetnames = wb.sheetnames
+        if "INDEX" not in sheetnames:
+            result.message = "INDEX sheet missing from workbook"
+            return result
 
-            if sheetnames[0] != "INDEX":
-                result.message = "INDEX sheet is not the first sheet"
-                return result
+        if sheetnames[0] != "INDEX":
+            result.message = "INDEX sheet is not the first sheet"
+            return result
 
-            # Check INDEX has correct headers
-            idx_ws = wb["INDEX"]
-            headers = [cell.value for cell in idx_ws[1]]
+        # Check INDEX has correct headers using constants from utils
+        idx_ws = wb["INDEX"]
+        headers = [cell.value for cell in idx_ws[1]]
 
-            expected_headers = [
-                "CVE ID",
-                "Year/Sheet",
-                "Severity",
-                "Base Score",
-                "Summary (Short Description)",
-            ]
-            if headers != expected_headers:
-                result.message = f"INDEX headers mismatch: {headers}"
-                return result
+        if headers != _EXPECTED_INDEX_HEADERS:
+            result.message = f"INDEX headers mismatch: {headers}"
+            return result
 
-            # Check for CVE data
-            if idx_ws.max_row <= 1:
-                result.message = "INDEX sheet has no data rows"
-                return result
+        # Check for CVE data
+        if idx_ws.max_row <= 1:
+            result.message = "INDEX sheet has no data rows"
+            return result
 
-            result.passed = True
-            result.message = f"Valid structure with {idx_ws.max_row - 1} CVE entries"
-        finally:
-            wb.close()
-
-    except Exception as e:
-        result.message = f"Error reading workbook: {e}"
+        result.passed = True
+        result.message = f"Valid structure with {idx_ws.max_row - 1} CVE entries"
 
     return result
 
@@ -290,35 +331,25 @@ def check_no_formula_injection() -> VerificationResult:
     """Verify no formula injection vulnerabilities in XLSX output."""
     result = VerificationResult(name="Formula Injection Protection", passed=False)
 
-    try:
-        from openpyxl import load_workbook
-
-        if not XLSX_PATH.exists():
-            result.message = f"Output file not found: {XLSX_PATH}"
+    with _open_output_workbook(result, "Error checking formula injection") as wb:
+        if wb is None:
             return result
 
-        wb = load_workbook(XLSX_PATH, read_only=True)
-        try:
-            formula_cells = []
+        formula_cells = []
 
-            for sheet_name in wb.sheetnames:
-                ws = wb[sheet_name]
-                for row in ws.iter_rows(values_only=True):
-                    for cell_value in row:
-                        if isinstance(cell_value, str) and cell_value.startswith("="):
-                            formula_cells.append(cell_value[:50])
+        for sheet_name in wb.sheetnames:
+            ws = wb[sheet_name]
+            for row in ws.iter_rows(values_only=True):
+                for cell_value in row:
+                    if isinstance(cell_value, str) and cell_value.startswith("="):
+                        formula_cells.append(cell_value[:50])
 
-            if formula_cells:
-                result.message = f"Found {len(formula_cells)} formula-like strings"
-                result.details = formula_cells[:5]
-            else:
-                result.passed = True
-                result.message = "All user data stored as text, not formulas"
-        finally:
-            wb.close()
-
-    except Exception as e:
-        result.message = f"Error checking formula injection: {e}"
+        if formula_cells:
+            result.message = f"Found {len(formula_cells)} formula-like strings"
+            result.details = formula_cells[:5]
+        else:
+            result.passed = True
+            result.message = "All user data stored as text, not formulas"
 
     return result
 
@@ -332,7 +363,7 @@ def check_security_scan() -> VerificationResult:
         timeout=30,
     )
 
-    if returncode == 0 and returncode != 1:
+    if returncode == 0:
         result.passed = True
         result.message = "No critical or high severity findings"
     elif returncode == 1:
@@ -421,8 +452,15 @@ def check_column_structure() -> VerificationResult:
                     continue  # Empty sheet (no CVEs for that year)
 
                 headers = [cell.value for cell in ws[1]]
-                expected = ["CVE ID", "Description (EN)", "Published Date", "Last Modified Date",
-                           "Base Score", "Severity", "CVSS Vector"]
+                expected = [
+                    "CVE ID",
+                    "Description (EN)",
+                    "Published Date",
+                    "Last Modified Date",
+                    "Base Score",
+                    "Severity",
+                    "CVSS Vector",
+                ]
 
                 if headers != expected:
                     result.message = f"Sheet {sheet_name}: column mismatch"
@@ -567,7 +605,7 @@ def check_code_quality_metrics() -> VerificationResult:
     return result
 
 
-def show_help():
+def show_help() -> None:
     """Display detailed verification checklist."""
     help_text = """
 # NIST NVD CVE 2.0 Convertor - Verification Checklist
@@ -689,21 +727,19 @@ def main() -> int:
         description="Comprehensive verification tool for NIST NVD CVE Convertor"
     )
     parser.add_argument(
-        "--mode", "-m",
+        "--mode",
+        "-m",
         choices=["quick", "full", "ci", "help"],
         default="quick",
-        help="Verification mode (default: quick)"
+        help="Verification mode (default: quick)",
     )
+    parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
     parser.add_argument(
-        "--verbose", "-v",
-        action="store_true",
-        help="Verbose output"
-    )
-    parser.add_argument(
-        "--output", "-o",
+        "--output",
+        "-o",
         choices=["text", "json", "junit"],
         default="text",
-        help="Output format (default: text)"
+        help="Output format (default: text)",
     )
 
     args = parser.parse_args()
@@ -722,19 +758,15 @@ def main() -> int:
                 "total": summary.total_checks,
                 "passed": summary.passed,
                 "failed": summary.failed,
-                "success_rate": f"{summary.success_rate:.2%}"
+                "success_rate": f"{summary.success_rate:.2%}",
             },
             "checks": [
-                {
-                    "name": r.name,
-                    "passed": r.passed,
-                    "message": r.message,
-                    "details": r.details
-                }
+                {"name": r.name, "passed": r.passed, "message": r.message, "details": r.details}
                 for r in summary.results
-            ]
+            ],
         }
         print(json.dumps(ci_output, indent=2))
+        return 0
     else:
         summary = verify_full(mode == VerificationMode.FULL)
 
@@ -746,14 +778,9 @@ def main() -> int:
                 "failed": summary.failed,
                 "success_rate": summary.success_rate,
                 "checks": [
-                    {
-                        "name": r.name,
-                        "passed": r.passed,
-                        "message": r.message,
-                        "details": r.details
-                    }
+                    {"name": r.name, "passed": r.passed, "message": r.message, "details": r.details}
                     for r in summary.results
-                ]
+                ],
             }
             print(json.dumps(output, indent=2))
         else:
@@ -785,6 +812,7 @@ def main() -> int:
             else:
                 print(f"\n✅ VERIFICATION SUCCESSFUL: All {summary.total_checks} checks passed")
                 return 0
+        return 0
 
 
 if __name__ == "__main__":
