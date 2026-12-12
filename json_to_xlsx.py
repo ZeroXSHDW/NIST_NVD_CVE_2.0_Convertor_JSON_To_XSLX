@@ -27,6 +27,7 @@ Output files are written to the 'output/' directory.
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -312,8 +313,12 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(args)
 
 
-def main() -> int:
-    args = parse_args()
+def main(args: list[str] | None = None) -> int:
+    try:
+        args = parse_args(args)
+    except SystemExit as e:
+        # argparse calls sys.exit on error, which raises SystemExit
+        return e.code if isinstance(e.code, int) else 1
 
     severity_filter: list[str] | None = (
         args.severity_filter if args.severity_filter else None
@@ -323,12 +328,17 @@ def main() -> int:
     if args.date_range:
         date_range = (args.date_range[0], args.date_range[1])
 
-    build_workbook(
-        data_dir=args.data_dir,
-        output_file=args.output,
-        severity_filter=severity_filter,
-        date_range=date_range,
-    )
+    try:
+        build_workbook(
+            data_dir=args.data_dir,
+            output_file=args.output,
+            severity_filter=severity_filter,
+            date_range=date_range,
+        )
+    except Exception as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
     return 0
 
 

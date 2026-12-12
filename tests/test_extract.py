@@ -3210,12 +3210,13 @@ def test_json_to_xlsx_main_block_success(tmp_path):
     """Test json_to_xlsx __main__ success path exits 0 (lines 278-285)."""
     import json_to_xlsx
 
-    # Set up empty data dir and proper output path
+    # Ensure the data dir exists (empty is fine - will produce INDEX-only workbook)
     empty_data_dir = tmp_path / "nvd_data"
-    empty_data_dir.mkdir()
+    empty_data_dir.mkdir(parents=True, exist_ok=True)
     output_file = tmp_path / "output" / "NIST_CVE_Compiled.xlsx"
 
-    result = json_to_xlsx.main(args=[])
+    # Pass data_dir and output via args
+    result = json_to_xlsx.main(args=["--data-dir", str(empty_data_dir), "--output", str(output_file)])
     assert result == 0
     assert output_file.is_file()
 
@@ -3227,13 +3228,13 @@ def test_json_to_xlsx_main_block_error(tmp_path, capsys):
     # Create a file where output directory should be - this will cause mkdir to fail
     (tmp_path / "output").write_text("not a directory", encoding="utf-8")
     
-    # Patch paths to use our test locations
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(json_to_xlsx, "DATA_DIR", tmp_path / "nvd_data")
-        mp.setattr(json_to_xlsx, "OUTPUT_FILE", tmp_path / "output" / "NIST_CVE_Compiled.xlsx")
-        
-        result = json_to_xlsx.main()
-        assert result == 1
+    # Pass data_dir and output via args
+    result = json_to_xlsx.main(args=[
+        "--data-dir", str(tmp_path / "nvd_data"),
+        "--output", str(tmp_path / "output" / "NIST_CVE_Compiled.xlsx")
+    ])
+    assert result == 1
+    
     assert "ERROR:" in capsys.readouterr().err
 
 
