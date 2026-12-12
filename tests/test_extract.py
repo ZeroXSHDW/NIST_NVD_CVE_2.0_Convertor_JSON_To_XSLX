@@ -10,6 +10,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from openpyxl import load_workbook
 
+# Import requests for testing network failure handling
+import requests
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -1836,7 +1839,7 @@ def test_json_to_xlsx_main_returns_zero(tmp_path, monkeypatch):
         date_range=None,
         verbosity=1,
     )
-    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda: mock_args)
+    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda _: mock_args)
 
     result = json_to_xlsx.main()
     assert result == 0
@@ -2169,7 +2172,7 @@ def test_json_to_xlsx_main_with_file_error(tmp_path, monkeypatch):
         date_range=None,
         verbosity=1,
     )
-    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda: mock_args)
+    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda _: mock_args)
 
     # Should succeed (parent directory is created automatically)
     result = json_to_xlsx.main()
@@ -2394,7 +2397,7 @@ def test_build_workbook_main_exception_handling(tmp_path, monkeypatch):
         date_range=None,
         verbosity=1,
     )
-    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda: mock_args)
+    monkeypatch.setattr(json_to_xlsx, "parse_args", lambda _: mock_args)
 
     result = json_to_xlsx.main()
     assert result == 0
@@ -3215,8 +3218,8 @@ def test_json_to_xlsx_main_block_success(tmp_path):
     empty_data_dir.mkdir(parents=True, exist_ok=True)
     output_file = tmp_path / "output" / "NIST_CVE_Compiled.xlsx"
 
-    # Pass data_dir and output via args
-    result = json_to_xlsx.main(args=["--data-dir", str(empty_data_dir), "--output", str(output_file)])
+    # Pass data_dir and output via args (positional)
+    result = json_to_xlsx.main(["--data-dir", str(empty_data_dir), "--output", str(output_file)])
     assert result == 0
     assert output_file.is_file()
 
@@ -3228,11 +3231,9 @@ def test_json_to_xlsx_main_block_error(tmp_path, capsys):
     # Create a file where output directory should be - this will cause mkdir to fail
     (tmp_path / "output").write_text("not a directory", encoding="utf-8")
     
-    # Pass data_dir and output via args
-    result = json_to_xlsx.main(args=[
-        "--data-dir", str(tmp_path / "nvd_data"),
-        "--output", str(tmp_path / "output" / "NIST_CVE_Compiled.xlsx")
-    ])
+    # Pass data_dir and output via args (positional)
+    result = json_to_xlsx.main(["--data-dir", str(tmp_path / "nvd_data"),
+        "--output", str(tmp_path / "output" / "NIST_CVE_Compiled.xlsx")])
     assert result == 1
     
     assert "ERROR:" in capsys.readouterr().err
@@ -3436,11 +3437,17 @@ def test_download_nvd_main_block_network_failure(tmp_path, monkeypatch):
     """Test download_nvd __main__ exits 1 when feed fetch fails (lines 250-253)."""
     import download_nvd
 
+    # Create a mock requests module with RequestException
+    mock_requests = type('obj', (object,), {})()
+    mock_requests.RequestException = requests.RequestException
+    
     def fake_get(*args, **kwargs):
         raise requests.RequestException("no network in tests")
 
-    # Patch requests.get on the shared module object
-    monkeypatch.setattr(download_nvd, "requests", type('obj', (object,), {'get': fake_get})())
+    mock_requests.get = fake_get
+
+    # Patch requests on the download_nvd module
+    monkeypatch.setattr(download_nvd, "requests", mock_requests)
 
     result = download_nvd.download_and_extract_feeds()
     assert result is False  # Will exit with code 1
