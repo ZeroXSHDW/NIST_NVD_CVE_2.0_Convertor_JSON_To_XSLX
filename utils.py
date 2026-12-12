@@ -16,6 +16,9 @@ from typing import Any
 # Dynamic feeds (modified/recent) deliberately do not match.
 FEED_YEAR_PATTERN = re.compile(r"nvdcve-2\.0-(\d{4})\.json$")
 
+# CVSS metric key priority order (V4.0 > V3.1 > V3.0 > V2)
+CVSS_METRIC_KEYS = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]
+
 
 def feed_year(filename: str | None) -> str | None:
     """Return the 4-digit year encoded in an NVD 2.0 feed filename, or None."""
@@ -148,7 +151,6 @@ def normalize(val: Any) -> str:
 
 def extract_english_description(
     descriptions: Any,
-    /,
 ) -> str:
     """
     Extract the first English description from a list of description dicts.
@@ -171,42 +173,46 @@ def extract_english_description(
 
 def find_best_cvss_metric(
     metrics: Any | None,
-    metric_keys: list[str],
+    metric_keys: list[str] | None = None,
 ) -> tuple[str, dict[Any, Any]] | None:
     """
     Find the best CVSS metric from metrics dict following priority order.
 
     Priority:
     1. Primary metric (type='Primary') in version order V40 > V31 > V30 > V2
-    2. Any metric with valid cvssData in version order
-    3. Best metric with baseSeverity/severity fields
+    2. Any metric with valid cvssData dict in version order
+    3. First metric that carries a severity field, else the first metric
 
     Args:
         metrics: The metrics dict from a CVE entry.
-        metric_keys: Ordered list of metric keys to check (e.g., cvssMetricV40).
+        metric_keys: Ordered list of metric keys to check
+            (e.g., cvssMetricV40, cvssMetricV31, etc.).
+            Defaults to CVSS_METRIC_KEYS if None.
 
     Returns:
         Tuple of (metric_key, metric_dict) or None if no valid metric found
         (e.g., when ``metrics`` is empty or contains no parseable entries).
     """
-    if not isinstance(metrics, dict):
+    if metrics is None or not isinstance(metrics, dict):
         return None
 
+    keys = metric_keys if metric_keys is not None else CVSS_METRIC_KEYS
+
     # First priority: Primary metric
-    for key in metric_keys:
+    for key in keys:
         for m in metrics.get(key) or []:
             if isinstance(m, dict) and m.get("type") == "Primary":
                 return (key, m)
 
     # Second priority: Any metric with valid cvssData dict
-    for key in metric_keys:
+    for key in keys:
         for m in metrics.get(key) or []:
             if isinstance(m, dict) and isinstance(m.get("cvssData"), dict):
                 return (key, m)
 
     # Third priority: first metric that carries a severity field, else the first metric.
     candidates = [
-        (key, m) for key in metric_keys for m in metrics.get(key) or [] if isinstance(m, dict)
+        (key, m) for key in keys for m in metrics.get(key) or [] if isinstance(m, dict)
     ]
     for key, m in candidates:
         if m.get("baseSeverity") or m.get("severity"):
@@ -256,18 +262,22 @@ def extract_entry(cve_entry: dict[str, Any] | None) -> dict[str, str | int | flo
     1. Primary metric (type='Primary')
     2. First available metric with valid cvssData if no Primary exists
     3. Best metric with baseSeverity/severity fields as fallback
-    4. CVSS V4.0 > V3.1 > V3.0 > V2 priority
+    4. CVSS V4.0 > V3.1 > V3.0 > V2 version priority
 
     Args:
         cve_entry: A CVE entry dictionary from NVD JSON feed.
+            None or non-dict entries are treated as empty.
 
     Returns:
         Dictionary with extracted fields: cve_id, description, published,
         lastModified, baseScore (int/float or empty str), severity, vectorString.
-
-    Note:
         baseScore is kept as int/float for Excel numeric storage.
         Other fields are always strings.
+
+    Note:
+        - Missing or malformed fields default to empty strings/"".
+        - Duplicate CVE IDs across years: first occurrence wins.
+        - baseScore numeric type preserved for Excel sorting/filtering.
     """
     if not isinstance(cve_entry, dict):
         cve_entry = {}
@@ -281,8 +291,7 @@ def extract_entry(cve_entry: dict[str, Any] | None) -> dict[str, str | int | flo
     if not isinstance(metrics, dict):
         metrics = {}
 
-    metric_keys = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]
-    found_metric = find_best_cvss_metric(metrics, metric_keys)
+    found_metric = find_best_cvss_metric(metrics, CVSS_METRIC_KEYS)
 
     base_score: str | int | float = ""
     severity: str = ""
