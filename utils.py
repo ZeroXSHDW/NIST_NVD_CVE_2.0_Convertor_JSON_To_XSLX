@@ -16,6 +16,9 @@ from typing import Any
 # Dynamic feeds (modified/recent) deliberately do not match.
 FEED_YEAR_PATTERN = re.compile(r"nvdcve-2\.0-(\d{4})\.json$")
 
+# CVSS metric key priority order (V4.0 > V3.1 > V3.0 > V2)
+CVSS_METRIC_KEYS = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]
+
 
 def feed_year(filename: str | None) -> str | None:
     """Return the 4-digit year encoded in an NVD 2.0 feed filename, or None."""
@@ -61,10 +64,21 @@ def load_vulnerabilities(json_path: Path) -> list[dict[str, Any]]:
     return vulns
 
 
+def _normalize_line_endings(text: str) -> str:
+    """
+    Normalize line endings in a string: CRLF/CR → LF.
+    Internal helper used by both clean_text() and normalize().
+    """
+    return text.replace("\r\n", "\n").replace("\n\r", "\n").replace("\r", "\n")
+
+
 def clean_text(text: Any) -> str:
-    r"""
+    """
     Normalize text by converting non-strings and normalizing line endings.
 
+    .. deprecated:: 3.0
+        Use normalize() for comprehensive value normalization.
+        clean_text() is retained for backward compatibility but may be removed in a future version.
     Args:
         text: Input text that may be a string, bytes, None, or other type.
 
@@ -90,60 +104,77 @@ def clean_text(text: Any) -> str:
         )
     if not isinstance(text, str):
         # bool is a subclass of int in Python; map True -> "True", False -> "False"
-        # via str() to avoid the int-branch confusion in normalize(), but here we
-        # want the plain string representation.
+        # via str() to avoid the int-branch confusion, but here we want plain str.
         return str(text or "")
-    return text.replace("\r\n", "\n").replace("\n\r", "\n").replace("\r", "\n")
+    return _normalize_line_endings(text)
 
 
 def normalize(val: Any) -> str:
     """
     Normalize a value for consistent comparison.
 
-    - None and empty string become ""
-    - Numeric values become strings (preserving int vs float representation)
-    - Non-numeric strings have line endings normalized
-    - bool is handled explicitly before the int branch because Python's
-      bool is a subclass of int; we map it to its string form intentionally.
+    Handles ``None``/``""`` → ``""``, ``bool`` → ``"True"/"False"``, numeric values
+    (preserving int vs float representation), and normalizes line endings for strings.
+
+    This is the primary normalization function; ``clean_text()`` is a lower-level
+    utility that only handles line ending conversion and type coercion.
 
     Args:
         val: Value to normalize (any type)
 
     Returns:
         Normalized string representation
+
+    Examples:
+        >>> normalize(None)
+        ''
+        >>> normalize("")
+        ''
+        >>> normalize(True)
+        'True'
+        >>> normalize(42)
+        '42'
+        >>> normalize(9.8)
+        '9.8'
+        >>> normalize("hello\r\nworld")
+        'hello\nworld'
     """
+    # Handle None and empty string immediately
     if val is None or val == "":
         return ""
+
     # bool must be checked before int because bool is a subclass of int in Python
     if isinstance(val, bool):
         return str(val)
-    # Normalize numeric values for consistent comparison
+
+    # Try to normalize as a numeric value
     try:
         f = float(val)
-        # Preserve integer representation: if val was an int or a string
-        # without a decimal point, keep it from becoming "X.0"
-        if isinstance(val, int):
-            return str(val)
-        if isinstance(val, float):
-            return str(f)
-        if isinstance(val, str):
-            # If the string represents an integer (no decimal point),
-            # keep the original form to avoid "5.0" vs "5"
-            try:
-                int(val)
-                return val
-            except ValueError:
-                pass
-            # For non-integer strings, normalize to float representation
-            return str(f)
-        return str(f)
     except (TypeError, ValueError):
-        # Normalize line endings (fallback for non-numeric values)
-        return clean_text(str(val) if val is not None else "")
+        # Not numeric; normalize line endings via _normalize_line_endings()
+        return _normalize_line_endings(str(val) if val is not None else "")
+
+    # f is the float representation; now decide how to format the output
+    if isinstance(val, int):
+        # Integer: preserve exact form (no trailing ".0")
+        return str(val)
+    if isinstance(val, float):
+        # Float: normalize representation
+        return str(f)
+    if isinstance(val, str):
+        # String: try to preserve original if it looks like an integer
+        try:
+            int(val)
+            return val
+        except ValueError:
+            # Not an integer string; return normalized float representation
+            return str(f)
+    # Fallback for any other type
+    return str(f)
 
 
 def extract_english_description(
-    descriptions: Any, /,
+    descriptions: Any,
 ) -> str:
     """
     Extract the first English description from a list of description dicts.
@@ -160,49 +191,51 @@ def extract_english_description(
         if not isinstance(desc, dict):
             continue
         if desc.get("lang") == "en":
-            return clean_text(desc.get("value", ""))
+            return normalize(desc.get("value", ""))
     return ""
 
 
 def find_best_cvss_metric(
     metrics: Any | None,
-    metric_keys: list[str],
+    metric_keys: list[str] | None = None,
 ) -> tuple[str, dict[Any, Any]] | None:
     """
     Find the best CVSS metric from metrics dict following priority order.
 
     Priority:
     1. Primary metric (type='Primary') in version order V40 > V31 > V30 > V2
-    2. Any metric with valid cvssData in version order
-    3. Best metric with baseSeverity/severity fields
+    2. Any metric with valid cvssData dict in version order
+    3. First metric that carries a severity field, else the first metric
 
     Args:
         metrics: The metrics dict from a CVE entry.
-        metric_keys: Ordered list of metric keys to check (e.g., cvssMetricV40).
+        metric_keys: Ordered list of metric keys to check
+            (e.g., cvssMetricV40, cvssMetricV31, etc.).
+            Defaults to CVSS_METRIC_KEYS if None.
 
     Returns:
         Tuple of (metric_key, metric_dict) or None if no valid metric found
         (e.g., when ``metrics`` is empty or contains no parseable entries).
     """
-    if not isinstance(metrics, dict):
+    if metrics is None or not isinstance(metrics, dict):
         return None
 
+    keys = metric_keys if metric_keys is not None else CVSS_METRIC_KEYS
+
     # First priority: Primary metric
-    for key in metric_keys:
+    for key in keys:
         for m in metrics.get(key) or []:
             if isinstance(m, dict) and m.get("type") == "Primary":
                 return (key, m)
 
     # Second priority: Any metric with valid cvssData dict
-    for key in metric_keys:
+    for key in keys:
         for m in metrics.get(key) or []:
             if isinstance(m, dict) and isinstance(m.get("cvssData"), dict):
                 return (key, m)
 
     # Third priority: first metric that carries a severity field, else the first metric.
-    candidates = [
-        (key, m) for key in metric_keys for m in metrics.get(key) or [] if isinstance(m, dict)
-    ]
+    candidates = [(key, m) for key in keys for m in metrics.get(key) or [] if isinstance(m, dict)]
     for key, m in candidates:
         if m.get("baseSeverity") or m.get("severity"):
             return (key, m)
@@ -251,18 +284,22 @@ def extract_entry(cve_entry: dict[str, Any] | None) -> dict[str, str | int | flo
     1. Primary metric (type='Primary')
     2. First available metric with valid cvssData if no Primary exists
     3. Best metric with baseSeverity/severity fields as fallback
-    4. CVSS V4.0 > V3.1 > V3.0 > V2 priority
+    4. CVSS V4.0 > V3.1 > V3.0 > V2 version priority
 
     Args:
         cve_entry: A CVE entry dictionary from NVD JSON feed.
+            None or non-dict entries are treated as empty.
 
     Returns:
         Dictionary with extracted fields: cve_id, description, published,
         lastModified, baseScore (int/float or empty str), severity, vectorString.
-
-    Note:
         baseScore is kept as int/float for Excel numeric storage.
         Other fields are always strings.
+
+    Note:
+        - Missing or malformed fields default to empty strings/"".
+        - Duplicate CVE IDs across years: first occurrence wins.
+        - baseScore numeric type preserved for Excel sorting/filtering.
     """
     if not isinstance(cve_entry, dict):
         cve_entry = {}
@@ -276,8 +313,7 @@ def extract_entry(cve_entry: dict[str, Any] | None) -> dict[str, str | int | flo
     if not isinstance(metrics, dict):
         metrics = {}
 
-    metric_keys = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"]
-    found_metric = find_best_cvss_metric(metrics, metric_keys)
+    found_metric = find_best_cvss_metric(metrics, CVSS_METRIC_KEYS)
 
     base_score: str | int | float = ""
     severity: str = ""
@@ -319,5 +355,3 @@ INDEX_COLUMNS: list[tuple[str, str]] = [
     ("baseScore", "Base Score"),
     ("summary", "Summary (Short Description)"),
 ]
-
-

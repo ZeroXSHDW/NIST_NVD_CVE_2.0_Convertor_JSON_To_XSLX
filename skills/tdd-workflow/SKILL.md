@@ -170,10 +170,12 @@ def test_new_feature():
     result = new_feature(input_data)
     assert result == expected_output
 
+
 # THEN: Write minimal code to pass (GREEN phase)
 def new_feature(input_data):
     # Implementation
     return processed_result
+
 
 # REFACTOR: Improve structure (REFACTOR phase)
 def new_feature(input_data):
@@ -186,32 +188,25 @@ def new_feature(input_data):
 ```python
 import pytest
 
+
 @pytest.fixture
 def sample_cve_data():
     """Provide sample CVE data for tests."""
     return {
         "cve": {
-            "CVE_data_meta": {
-                "ID": "CVE-2024-1234",
-                "ASSIGNER": "mitre.org"
-            },
+            "CVE_data_meta": {"ID": "CVE-2024-1234", "ASSIGNER": "mitre.org"},
             "description": {
-                "description_data": [
-                    {
-                        "lang": "en",
-                        "value": "Test vulnerability description"
-                    }
-                ]
+                "description_data": [{"lang": "en", "value": "Test vulnerability description"}]
             },
             "impact": {
                 "base_metrics": {
                     "cvss": {
                         "version": "3.1",
                         "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L",
-                        "baseScore": 7.5
+                        "baseScore": 7.5,
                     }
                 }
-            }
+            },
         }
     }
 ```
@@ -221,14 +216,15 @@ def sample_cve_data():
 ```python
 from unittest.mock import patch, MagicMock
 
+
 def test_with_mocked_network():
     """Test network-dependent code without actual network calls."""
-    with patch('download_nvd.requests.get') as mock_get:
+    with patch("download_nvd.requests.get") as mock_get:
         mock_response = MagicMock()
         mock_response.status_code = 200
-        mock_response.text = '<feed>test</feed>'
+        mock_response.text = "<feed>test</feed>"
         mock_get.return_value = mock_response
-        
+
         result = download_nvd_latest()
         assert result is not None
 ```
@@ -260,6 +256,7 @@ def test_independent():
     result = process(data)
     assert result == expected
 
+
 def test_another_independent():
     data = create_different_test_data()  # Fresh data
     result = process(data)
@@ -270,14 +267,13 @@ def test_another_independent():
 
 ```python
 # ✅ Good: Clear what is being tested
-def test_extract_description_with_english():
-    ...
+def test_extract_description_with_english(): ...
 
-def test_extract_description_with_malformed_data():
-    ...
 
-def test_extract_description_handles_none():
-    ...
+def test_extract_description_with_malformed_data(): ...
+
+
+def test_extract_description_handles_none(): ...
 ```
 
 ## Code Examples
@@ -288,32 +284,32 @@ def test_extract_description_handles_none():
 # File: tests/test_extract.py
 from extract import extract_english_description
 
+
 def test_extract_english_description_basic():
     """Extract English description from CVE entry."""
     cve_entry = {
         "descriptions": [
             {"lang": "en", "value": "Buffer overflow in application"},
-            {"lang": "fr", "value": "Dépassement de tampon"}
+            {"lang": "fr", "value": "Dépassement de tampon"},
         ]
     }
     result = extract_english_description(cve_entry)
     assert result == "Buffer overflow in application"
 
+
 def test_extract_english_description_no_english():
     """Fall back when no English description available."""
-    cve_entry = {
-        "descriptions": [
-            {"lang": "fr", "value": "Dépassement de tampon"}
-        ]
-    }
+    cve_entry = {"descriptions": [{"lang": "fr", "value": "Dépassement de tampon"}]}
     result = extract_english_description(cve_entry)
     assert result == "Dépassement de tampon"  # Falls back to first available
+
 
 def test_extract_english_description_missing():
     """Handle missing descriptions gracefully."""
     cve_entry = {}
     result = extract_english_description(cve_entry)
     assert result == ""
+
 
 def test_extract_english_description_malformed():
     """Handle malformed or None input."""
@@ -331,25 +327,26 @@ from validate_xlsx import check_data_integrity, check_column_structure
 import tempfile
 import os
 
+
 def test_full_conversion_pipeline():
     """Test the complete JSON to XLSX conversion pipeline."""
     # Load sample fixture
     json_data = load_test_fixture("sample_cve.json")
-    
+
     # Convert to XLSX
     with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
         xlsx_path = tmp.name
-    
+
     try:
         convert_json_to_xlsx(json_data, xlsx_path)
-        
+
         # Validate output
         integrity_result = check_data_integrity(xlsx_path)
         assert integrity_result.passed, f"Data integrity failed: {integrity_result.message}"
-        
+
         column_result = check_column_structure(xlsx_path)
         assert column_result.passed, f"Column structure failed: {column_result.message}"
-        
+
     finally:
         os.unlink(xlsx_path)
 ```
@@ -359,6 +356,7 @@ def test_full_conversion_pipeline():
 ```python
 # Run with coverage: pytest --cov=json_to_xlsx,utils,validate_xlsx --cov-report=term-missing
 # Ensure 80%+ coverage is maintained
+
 
 def test_with_coverage():
     """This test helps maintain coverage thresholds."""

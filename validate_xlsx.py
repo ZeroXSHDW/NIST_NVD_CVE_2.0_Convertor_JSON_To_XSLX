@@ -24,32 +24,13 @@ from typing import Any
 
 from openpyxl import load_workbook
 
-from utils import COLUMNS, feed_year, load_vulnerabilities, normalize
-from utils import extract_entry as extract_entry_core
+from utils import COLUMNS, extract_entry, feed_year, load_vulnerabilities, normalize
 
 # --- Configuration ---
 PROJECT_ROOT: Path = Path(__file__).parent
 DATA_DIR: Path = PROJECT_ROOT / "nvd_data"
 OUTPUT_DIR: Path = PROJECT_ROOT / "output"
 XLSX_PATH: Path = OUTPUT_DIR / "NIST_CVE_Compiled.xlsx"
-
-
-def extract_entry(cve_entry: dict[str, Any]) -> dict[str, str]:
-    """
-    Extract relevant fields from a CVE entry dictionary, normalized for comparison.
-
-    Wraps the shared extract_entry from utils, then normalizes all values to
-    strings via `normalize()` so workbook cells (numeric) and JSON values
-    (numeric) compare consistently.
-
-    Args:
-        cve_entry: A CVE entry dictionary from NVD JSON feed.
-
-    Returns:
-        Dictionary with extracted fields, all as normalized strings.
-    """
-    extracted = extract_entry_core(cve_entry)
-    return {key: normalize(value) for key, value in extracted.items()}
 
 
 def build_json_lookup(json_path: Path) -> dict[str, dict[str, str]]:
@@ -73,7 +54,9 @@ def build_json_lookup(json_path: Path) -> dict[str, dict[str, str]]:
             print(f"Warning: duplicate CVE ID {cve_id} kept from {json_path.stem}")
             continue
         seen.add(cve_id)
-        lookup[cve_id] = extract_entry(cve)
+        # Normalize all values so comparison with workbook cells (which also uses normalize())
+        # is consistent: string vs string rather than float vs string.
+        lookup[cve_id] = {key: normalize(value) for key, value in extract_entry(cve).items()}
     return lookup
 
 
