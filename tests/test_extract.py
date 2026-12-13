@@ -301,7 +301,7 @@ def test_build_workbook_skips_invalid_filenames(tmp_path):
 def test_validate_extract_entry_none_descriptions():
     """Test core extract_entry from utils handles None descriptions."""
     from utils import extract_entry as extract_entry_core
-    
+
     extracted = extract_entry_core({"descriptions": None})
     assert extracted["cve_id"] == ""
     assert extracted["description"] == ""
@@ -310,7 +310,7 @@ def test_validate_extract_entry_none_descriptions():
 def test_validate_extract_entry_none_metrics():
     """Test core extract_entry from utils handles None metrics."""
     from utils import extract_entry as extract_entry_core
-    
+
     extracted = extract_entry_core({"metrics": None})
     assert extracted["cve_id"] == ""
     assert extracted["baseScore"] == ""
@@ -319,7 +319,7 @@ def test_validate_extract_entry_none_metrics():
 def test_validate_extract_entry_empty_cve():
     """Test core extract_entry from utils handles empty dict."""
     from utils import extract_entry as extract_entry_core
-    
+
     extracted = extract_entry_core({})
     assert extracted["cve_id"] == ""
     assert extracted["description"] == ""
@@ -329,8 +329,8 @@ def test_validate_extract_entry_empty_cve():
 
 def test_validate_extract_entry_mixed_none_and_valid():
     """Test core extract_entry from utils with normalize() for string comparison."""
-    from utils import extract_entry as extract_entry_core, normalize
-    
+    from utils import extract_entry as extract_entry_core
+
     extracted = extract_entry_core(
         {
             "id": None,
@@ -362,8 +362,8 @@ def test_validate_extract_entry_mixed_none_and_valid():
 
 def test_validate_extract_entry_cvssv2_secondary():
     """Test core extract_entry falls back to secondary CVSS V2 metric."""
-    from utils import extract_entry as extract_entry_core, normalize
-    
+    from utils import extract_entry as extract_entry_core
+
     extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
@@ -502,8 +502,8 @@ def test_extract_entry_cvssv40_primary():
 
 def test_validate_extract_entry_cvssv40_primary():
     """Test core extract_entry finds Primary CVSS V4.0 metric."""
-    from utils import extract_entry as extract_entry_core, normalize
-    
+    from utils import extract_entry as extract_entry_core
+
     extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
@@ -532,8 +532,8 @@ def test_validate_extract_entry_cvssv40_primary():
 
 def test_validate_extract_entry_tertiary_fallback():
     """Test core extract_entry falls back through all priority levels."""
-    from utils import extract_entry as extract_entry_core, normalize
-    
+    from utils import extract_entry as extract_entry_core
+
     extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
@@ -546,7 +546,7 @@ def test_validate_extract_entry_tertiary_fallback():
     )
     # Core extract_entry returns original types; normalize() converts for string comparison
     assert extracted["cve_id"] == "CVE-2020-1"
-    # Should fall back to V2 metric without valid cvssData - baseScore is empty string or normalize to ""
+    # Fall back to V2 metric: baseScore empty or normalized
     assert normalize(extracted["baseScore"]) == ""
     assert extracted["severity"] == "MEDIUM"
     assert normalize(extracted["vectorString"]) == ""
@@ -951,8 +951,8 @@ def test_extract_entry_no_english_descriptions():
 
 def test_validate_extract_entry_cvssv40_secondary():
     """Test core extract_entry finds Secondary CVSS V4.0 metric."""
-    from utils import extract_entry as extract_entry_core, normalize
-    
+    from utils import extract_entry as extract_entry_core
+
     extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
@@ -981,8 +981,8 @@ def test_validate_extract_entry_cvssv40_secondary():
 
 def test_validate_extract_entry_cvssv40_primary_without_severity():
     """Test core extract_entry handles CVSS V4.0 primary without baseSeverity."""
-    from utils import extract_entry as extract_entry_core, normalize
-    
+    from utils import extract_entry as extract_entry_core
+
     extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
@@ -2241,7 +2241,6 @@ def test_normalize_float_string_via_str_f():
     This tests the path: val is str, float(val) succeeds, int(val) raises ValueError.
     The function returns str(f) which normalizes the float representation.
     """
-    from utils import normalize
 
     # String that is a valid float but not integer representation
     assert normalize("3.14") == "3.14", f"Expected '3.14' but got {normalize('3.14')!r}"
@@ -2345,7 +2344,6 @@ def test_feed_year_none():
 
 def test_normalize_with_float_string_exponent():
     """Test normalize handles float strings with exponent notation."""
-    from utils import normalize
 
     assert normalize("1e5") == "100000.0"
     assert normalize("-2e3") == "-2000.0"
@@ -3161,7 +3159,6 @@ def test_normalize_fallback_for_non_standard_numeric_types():
     """Test normalize fallback path for Decimal-like types (utils.py line 146)."""
     from decimal import Decimal
 
-    from utils import normalize
 
     # Decimal is not int/float/str but float() succeeds -> hits the str(f) fallback.
     assert normalize(Decimal("2.5")) == "2.5"

@@ -24,7 +24,7 @@ from typing import Any
 
 from openpyxl import load_workbook
 
-from utils import COLUMNS, feed_year, load_vulnerabilities, normalize, extract_entry
+from utils import COLUMNS, extract_entry, feed_year, load_vulnerabilities, normalize
 
 # --- Configuration ---
 PROJECT_ROOT: Path = Path(__file__).parent
