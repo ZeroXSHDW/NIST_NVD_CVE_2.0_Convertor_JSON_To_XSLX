@@ -1,0 +1,25 @@
+Test Coverage Summary
+=====================
+
+Coverage Status: PASSED (93.61% >= 80.0%)
+
+Overall Metrics:
+- Percent Covered: 93.61%
+- Covered Lines: 3,651
+- Total Statements: 3,849
+- Missing Lines: 198
+
+Test Results:
+- Total Tests: 319
+- Passed: 319
+- Failed: 0
+
+Modules Analyzed:
+- download_nvd
+- json_to_xlsx
+- utils
+- validate_xlsx
+- run_pipeline
+- security_scanner
+
+All coverage thresholds met. No action required.
