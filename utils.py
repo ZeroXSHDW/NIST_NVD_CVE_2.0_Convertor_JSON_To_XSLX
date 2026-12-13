@@ -64,10 +64,21 @@ def load_vulnerabilities(json_path: Path) -> list[dict[str, Any]]:
     return vulns
 
 
+def _normalize_line_endings(text: str) -> str:
+    """
+    Normalize line endings in a string: CRLF/CR → LF.
+    Internal helper used by both clean_text() and normalize().
+    """
+    return text.replace("\r\n", "\n").replace("\n\r", "\n").replace("\r", "\n")
+
+
 def clean_text(text: Any) -> str:
-    r"""
+    """
     Normalize text by converting non-strings and normalizing line endings.
 
+    .. deprecated:: 3.0
+        Use normalize() for comprehensive value normalization.
+        clean_text() is retained for backward compatibility but may be removed in a future version.
     Args:
         text: Input text that may be a string, bytes, None, or other type.
 
@@ -93,27 +104,40 @@ def clean_text(text: Any) -> str:
         )
     if not isinstance(text, str):
         # bool is a subclass of int in Python; map True -> "True", False -> "False"
-        # via str() to avoid the int-branch confusion in normalize(), but here we
-        # want the plain string representation.
+        # via str() to avoid the int-branch confusion, but here we want plain str.
         return str(text or "")
-    return text.replace("\r\n", "\n").replace("\n\r", "\n").replace("\r", "\n")
+    return _normalize_line_endings(text)
 
 
 def normalize(val: Any) -> str:
     """
     Normalize a value for consistent comparison.
 
-    - None and empty string become ""
-    - Numeric values become strings (preserving int vs float representation)
-    - Non-numeric strings have line endings normalized
-    - bool is handled explicitly before the int branch because Python's
-      bool is a subclass of int; we map it to its string form intentionally.
+    Handles ``None``/``""`` → ``""``, ``bool`` → ``"True"/"False"``, numeric values
+    (preserving int vs float representation), and normalizes line endings for strings.
+
+    This is the primary normalization function; ``clean_text()`` is a lower-level
+    utility that only handles line ending conversion and type coercion.
 
     Args:
         val: Value to normalize (any type)
 
     Returns:
         Normalized string representation
+
+    Examples:
+        >>> normalize(None)
+        ''
+        >>> normalize("")
+        ''
+        >>> normalize(True)
+        'True'
+        >>> normalize(42)
+        '42'
+        >>> normalize(9.8)
+        '9.8'
+        >>> normalize("hello\r\nworld")
+        'hello\nworld'
     """
     # Handle None and empty string immediately
     if val is None or val == "":
@@ -127,8 +151,8 @@ def normalize(val: Any) -> str:
     try:
         f = float(val)
     except (TypeError, ValueError):
-        # Not numeric; normalize line endings for raw string
-        return clean_text(str(val) if val is not None else "")
+        # Not numeric; normalize line endings via _normalize_line_endings()
+        return _normalize_line_endings(str(val) if val is not None else "")
 
     # f is the float representation; now decide how to format the output
     if isinstance(val, int):
@@ -167,7 +191,7 @@ def extract_english_description(
         if not isinstance(desc, dict):
             continue
         if desc.get("lang") == "en":
-            return clean_text(desc.get("value", ""))
+            return normalize(desc.get("value", ""))
     return ""
 
 

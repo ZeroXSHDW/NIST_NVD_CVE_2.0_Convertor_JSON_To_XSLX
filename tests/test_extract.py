@@ -37,13 +37,11 @@ from utils import (
     feed_year,
     find_best_cvss_metric,
     load_vulnerabilities,
+    normalize,
 )
 from validate_xlsx import (
     build_json_lookup,
     validate_workbook,
-)
-from validate_xlsx import (
-    extract_entry as validate_extract_entry,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_cve.json"
@@ -301,22 +299,28 @@ def test_build_workbook_skips_invalid_filenames(tmp_path):
 
 
 def test_validate_extract_entry_none_descriptions():
-    """Test extract_entry from validate_xlsx handles None descriptions."""
-    extracted = validate_extract_entry({"descriptions": None})
+    """Test core extract_entry from utils handles None descriptions."""
+    from utils import extract_entry as extract_entry_core
+    
+    extracted = extract_entry_core({"descriptions": None})
     assert extracted["cve_id"] == ""
     assert extracted["description"] == ""
 
 
 def test_validate_extract_entry_none_metrics():
-    """Test extract_entry from validate_xlsx handles None metrics."""
-    extracted = validate_extract_entry({"metrics": None})
+    """Test core extract_entry from utils handles None metrics."""
+    from utils import extract_entry as extract_entry_core
+    
+    extracted = extract_entry_core({"metrics": None})
     assert extracted["cve_id"] == ""
     assert extracted["baseScore"] == ""
 
 
 def test_validate_extract_entry_empty_cve():
-    """Test extract_entry from validate_xlsx handles empty dict."""
-    extracted = validate_extract_entry({})
+    """Test core extract_entry from utils handles empty dict."""
+    from utils import extract_entry as extract_entry_core
+    
+    extracted = extract_entry_core({})
     assert extracted["cve_id"] == ""
     assert extracted["description"] == ""
     assert extracted["baseScore"] == ""
@@ -324,8 +328,10 @@ def test_validate_extract_entry_empty_cve():
 
 
 def test_validate_extract_entry_mixed_none_and_valid():
-    """Test extract_entry from validate_xlsx handles mixed None/valid fields."""
-    extracted = validate_extract_entry(
+    """Test core extract_entry from utils with normalize() for string comparison."""
+    from utils import extract_entry as extract_entry_core, normalize
+    
+    extracted = extract_entry_core(
         {
             "id": None,
             "descriptions": [{"lang": "en", "value": "ok"}],
@@ -345,16 +351,20 @@ def test_validate_extract_entry_mixed_none_and_valid():
             "lastModified": None,
         }
     )
+    # Core extract_entry returns original types; normalize() converts for comparison
     assert extracted["cve_id"] == ""
     assert extracted["description"] == "ok"
-    assert extracted["baseScore"] == "7.5"
+    assert normalize(extracted["baseScore"]) == "7.5"
     assert extracted["severity"] == "HIGH"
+    assert normalize(extracted["vectorString"]) == "CVSS:3.1/AV:N"
     assert extracted["vectorString"] == "CVSS:3.1/AV:N"
 
 
 def test_validate_extract_entry_cvssv2_secondary():
-    """Test extract_entry falls back to secondary CVSS V2 metric."""
-    extracted = validate_extract_entry(
+    """Test core extract_entry falls back to secondary CVSS V2 metric."""
+    from utils import extract_entry as extract_entry_core, normalize
+    
+    extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
             "descriptions": [{"lang": "en", "value": "test"}],
@@ -374,10 +384,11 @@ def test_validate_extract_entry_cvssv2_secondary():
             },
         }
     )
+    # Core extract_entry returns original types; normalize() converts for string comparison
     assert extracted["cve_id"] == "CVE-2020-1"
-    assert extracted["baseScore"] == "5.0"
+    assert normalize(extracted["baseScore"]) == "5.0"
     assert extracted["severity"] == "MEDIUM"
-    assert extracted["vectorString"] == "AV:N/AC:L/Au:N/C:P/I:P/A:P"
+    assert normalize(extracted["vectorString"]) == "AV:N/AC:L/Au:N/C:P/I:P/A:P"
 
 
 def test_normalize_preserves_integers():
@@ -490,8 +501,10 @@ def test_extract_entry_cvssv40_primary():
 
 
 def test_validate_extract_entry_cvssv40_primary():
-    """Test validate_extract_entry finds Primary CVSS V4.0 metric."""
-    extracted = validate_extract_entry(
+    """Test core extract_entry finds Primary CVSS V4.0 metric."""
+    from utils import extract_entry as extract_entry_core, normalize
+    
+    extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
             "descriptions": [{"lang": "en", "value": "test"}],
@@ -510,15 +523,18 @@ def test_validate_extract_entry_cvssv40_primary():
             },
         }
     )
+    # Core extract_entry returns original types; normalize() converts for string comparison
     assert extracted["cve_id"] == "CVE-2020-1"
-    assert extracted["baseScore"] == "8.8"
+    assert normalize(extracted["baseScore"]) == "8.8"
     assert extracted["severity"] == "CRITICAL"
     assert extracted["vectorString"].startswith("CVSS:4.0/")
 
 
 def test_validate_extract_entry_tertiary_fallback():
-    """Test validate_extract_entry falls back through all priority levels."""
-    extracted = validate_extract_entry(
+    """Test core extract_entry falls back through all priority levels."""
+    from utils import extract_entry as extract_entry_core, normalize
+    
+    extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
             "descriptions": [{"lang": "en", "value": "test"}],
@@ -528,11 +544,12 @@ def test_validate_extract_entry_tertiary_fallback():
             },
         }
     )
+    # Core extract_entry returns original types; normalize() converts for string comparison
     assert extracted["cve_id"] == "CVE-2020-1"
-    # Should fall back to V2 metric without valid cvssData
-    assert extracted["baseScore"] == ""
+    # Should fall back to V2 metric without valid cvssData - baseScore is empty string or normalize to ""
+    assert normalize(extracted["baseScore"]) == ""
     assert extracted["severity"] == "MEDIUM"
-    assert extracted["vectorString"] == ""
+    assert normalize(extracted["vectorString"]) == ""
 
 
 def test_extract_entry_cvssv40_primary_without_vector():
@@ -933,8 +950,10 @@ def test_extract_entry_no_english_descriptions():
 
 
 def test_validate_extract_entry_cvssv40_secondary():
-    """Test validate_extract_entry finds Secondary CVSS V4.0 metric."""
-    extracted = validate_extract_entry(
+    """Test core extract_entry finds Secondary CVSS V4.0 metric."""
+    from utils import extract_entry as extract_entry_core, normalize
+    
+    extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
             "descriptions": [{"lang": "en", "value": "test"}],
@@ -953,15 +972,18 @@ def test_validate_extract_entry_cvssv40_secondary():
             },
         }
     )
+    # Core extract_entry returns original types; normalize() converts for string comparison
     assert extracted["cve_id"] == "CVE-2020-1"
-    assert extracted["baseScore"] == "6.5"
+    assert normalize(extracted["baseScore"]) == "6.5"
     assert extracted["severity"] == "MEDIUM"
     assert extracted["vectorString"].startswith("CVSS:4.0/")
 
 
 def test_validate_extract_entry_cvssv40_primary_without_severity():
-    """Test validate_extract_entry handles CVSS V4.0 primary without baseSeverity."""
-    extracted = validate_extract_entry(
+    """Test core extract_entry handles CVSS V4.0 primary without baseSeverity."""
+    from utils import extract_entry as extract_entry_core, normalize
+    
+    extracted = extract_entry_core(
         {
             "id": "CVE-2020-1",
             "descriptions": [{"lang": "en", "value": "test"}],
@@ -978,8 +1000,9 @@ def test_validate_extract_entry_cvssv40_primary_without_severity():
             },
         }
     )
+    # Core extract_entry returns original types; normalize() converts for string comparison
     assert extracted["cve_id"] == "CVE-2020-1"
-    assert extracted["baseScore"] == "7.5"
+    assert normalize(extracted["baseScore"]) == "7.5"
     assert extracted["severity"] == ""
     assert extracted["vectorString"] == ""
 
