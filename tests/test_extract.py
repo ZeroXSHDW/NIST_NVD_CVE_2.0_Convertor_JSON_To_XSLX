@@ -3159,7 +3159,6 @@ def test_normalize_fallback_for_non_standard_numeric_types():
     """Test normalize fallback path for Decimal-like types (utils.py line 146)."""
     from decimal import Decimal
 
-
     # Decimal is not int/float/str but float() succeeds -> hits the str(f) fallback.
     assert normalize(Decimal("2.5")) == "2.5"
 
